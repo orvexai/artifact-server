@@ -109,7 +109,7 @@ describe("CLI credential store", () => {
       .rejects.toThrow("unsafe permissions; set it to 0600");
   });
 
-  it("uses the configured private file store for headless profile credentials", async () => {
+  it("uses the configured private file store for profile credentials", async () => {
     const home = await temporaryDirectory();
     const configHome = path.join(home, "config");
     const store = createSystemCredentialStore({
@@ -121,14 +121,14 @@ describe("CLI credential store", () => {
       platform: "linux",
     });
 
-    await Effect.runPromise(store.write("profile-4", Redacted.make("headless-secret")));
+    await Effect.runPromise(store.write("profile-4", Redacted.make("profile-secret")));
     const stored = await Effect.runPromise(store.read("profile-4"));
     const filePath = path.join(configHome, "artifact-server", "credentials.json");
 
-    expect(Redacted.value(stored)).toBe("headless-secret");
+    expect(Redacted.value(stored)).toBe("profile-secret");
     expect((await stat(filePath)).mode & 0o777).toBe(0o600);
     expect(JSON.parse(await readFile(filePath, "utf8"))).toEqual({
-      "profile-4": "headless-secret",
+      "profile-4": "profile-secret",
     });
   });
 });

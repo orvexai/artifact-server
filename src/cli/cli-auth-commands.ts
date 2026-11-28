@@ -21,7 +21,6 @@ import {
 import {
   loginWithBrowserOAuth,
   loginWithDeviceOAuth,
-  loginWithHeadlessOAuth,
   refreshCliOAuthCredential,
   revokeCliOAuthCredential,
 } from "./cli-oauth-client.js";
@@ -52,7 +51,6 @@ const maximumStdinCredentialBytes = 4_096;
 interface LoginOptions {
   readonly apiKeyStdin: boolean;
   readonly device: boolean;
-  readonly headless: boolean;
   readonly name?: string;
   readonly org?: string;
   readonly profileData: string;
@@ -81,8 +79,7 @@ export function configureCliAuthCommands(
     .argument("<server>", "Houston Artifacts origin")
     .addOption(new Option("--name <profile>", "saved profile name"))
     .addOption(new Option("--org <slug>", "select one organization for a root sign-in"))
-    .addOption(new Option("--headless", "sign in from another computer: open the printed link there, then paste back the 127.0.0.1 address the browser ends on").default(false))
-    .addOption(new Option("--device", "sign in on a host without a browser: open the printed address on any device and enter the printed code").conflicts(["headless", "apiKeyStdin"]).default(false))
+    .addOption(new Option("--device", "sign in on a host without a browser: open the printed address on any device and enter the printed code").conflicts(["apiKeyStdin"]).default(false))
     .addOption(
       new Option(
         "--api-key-stdin",
@@ -242,9 +239,7 @@ const loginProfile = Effect.fn("CliAuth.login")(
     } else {
       const initial = options.device
         ? yield* loginWithDeviceOAuth(origin, apiBasePath)
-        : options.headless
-          ? yield* loginWithHeadlessOAuth(origin, process.env, apiBasePath)
-          : yield* loginWithBrowserOAuth(origin, process.env, apiBasePath);
+        : yield* loginWithBrowserOAuth(origin, process.env, apiBasePath);
       credential = initial.credential;
       apiBasePath = initial.apiBasePath;
       if (requestedBasePath === "") {
@@ -268,9 +263,7 @@ const loginProfile = Effect.fn("CliAuth.login")(
           origin = `${new URL(origin).origin}${apiBasePath}`;
           const scoped = options.device
             ? yield* loginWithDeviceOAuth(origin, apiBasePath)
-            : options.headless
-              ? yield* loginWithHeadlessOAuth(origin, process.env, apiBasePath)
-              : yield* loginWithBrowserOAuth(origin, process.env, apiBasePath);
+            : yield* loginWithBrowserOAuth(origin, process.env, apiBasePath);
           credential = scoped.credential;
           apiBasePath = scoped.apiBasePath;
         }

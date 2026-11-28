@@ -4,6 +4,8 @@
 
 - Organizations now see only their own directory groups, with stronger database-level isolation between organizations.
 - Maintenance directory sync works on standalone installations without organizations and bootstraps the organization on its first run when tenancy is enabled.
+- Removed the pasted loopback redirect `--headless` login mode. Hosts without a browser use OAuth device authorization with `auth login --device`; browser sign-in remains the default.
+- MCP OAuth metadata continues to advertise issuer-supported device authorization endpoints and grants, allowing compatible MCP clients to select device flow.
 
 ## 0.1.34
 

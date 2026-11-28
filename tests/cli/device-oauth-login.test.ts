@@ -378,7 +378,7 @@ describe("CLI-004 device authorization", () => {
     }
   });
 
-  it.each(["--headless", "--api-key-stdin"])("rejects --device with %s before making a network request", async (conflict) => {
+  it("rejects --device with --api-key-stdin before making a network request", async () => {
       const program = new Command();
       configureCliAuthCommands(program, {defaultProfileDirectory: "/unused"});
       program.exitOverride((error) => { throw new Error(error.message); });
@@ -386,9 +386,9 @@ describe("CLI-004 device authorization", () => {
       const stderr = vi.spyOn(process.stderr, "write");
       try {
         await expect(program.parseAsync([
-          "auth", "login", "http://127.0.0.1:1", "--device", conflict,
+          "auth", "login", "http://127.0.0.1:1", "--device", "--api-key-stdin",
         ], {from: "user"})).rejects.toThrow(/process.exit unexpectedly/u);
-        expect(stderr.mock.calls.map(([chunk]) => String(chunk)).join("")).toContain(`cannot be used with option '${conflict}'`);
+        expect(stderr.mock.calls.map(([chunk]) => String(chunk)).join("")).toContain("cannot be used with option '--api-key-stdin'");
         expect(fetch).not.toHaveBeenCalled();
       } finally {
         stderr.mockRestore();

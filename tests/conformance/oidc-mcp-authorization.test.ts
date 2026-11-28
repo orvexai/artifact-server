@@ -627,7 +627,15 @@ describe("generic OIDC MCP authorization", () => {
       `${server.baseUrl}/.well-known/oauth-authorization-server`,
     );
     expect(authorizationMetadata.status).toBe(200);
-    expect(await authorizationMetadata.json()).toMatchObject({issuer});
+    expect(await authorizationMetadata.json()).toMatchObject({
+      device_authorization_endpoint: `${issuer}/protocol/openid-connect/auth/device`,
+      grant_types_supported: [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:device_code",
+      ],
+      issuer,
+    });
 
     const missing = await mcpDiscovery(null);
     expect(missing.status).toBe(401);
@@ -1375,7 +1383,12 @@ function discoveryDocument(issuer: string) {
   return {
     authorization_endpoint: `${issuer}/protocol/openid-connect/auth`,
     code_challenge_methods_supported: ["S256"],
-    grant_types_supported: ["authorization_code", "refresh_token"],
+    device_authorization_endpoint: `${issuer}/protocol/openid-connect/auth/device`,
+    grant_types_supported: [
+      "authorization_code",
+      "refresh_token",
+      "urn:ietf:params:oauth:grant-type:device_code",
+    ],
     issuer,
     jwks_uri: `${issuer}/protocol/openid-connect/certs`,
     registration_endpoint: `${issuer}/clients-registrations/openid-connect`,
