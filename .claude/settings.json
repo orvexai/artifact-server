@@ -25,6 +25,14 @@
           }
         ],
         "matcher": ""
+      },
+      {
+        "hooks": [
+          {
+            "command": "\"/Users/dniasoff/.local/bin/houston-installer\" code-intel hook --tool codegraph",
+            "type": "command"
+          }
+        ]
       }
     ]
   },
