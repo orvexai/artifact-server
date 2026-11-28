@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.35
+
+- Removed the pasted loopback redirect `--headless` login mode. Hosts without a browser use OAuth device authorization with `auth login --device`; browser sign-in remains the default.
+- MCP OAuth metadata continues to advertise issuer-supported device authorization endpoints and grants, allowing compatible MCP clients to select device flow.
+
+
 ## 0.1.34
 
 - Fixed: signing in to the command line tool at the root address now lists every organization you belong to, so a member of a single organization no longer sees 'belongs to no active organizations'.

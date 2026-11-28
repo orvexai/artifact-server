@@ -56,6 +56,8 @@ https://artifacts.example.com/mcp
 
 The client opens the configured identity provider. Complete browser authorization, then return to the client.
 
+Artifact Server passes the identity provider's OAuth metadata through to MCP clients, including `device_authorization_endpoint` and `grant_types_supported` when the provider advertises them. A client that implements OAuth device authorization can use that flow; the MCP client chooses its login flow. For the Artifact Server CLI, use `artifactserver auth login <server> --device` on a host without a browser.
+
 The access token is valid for that exact `/mcp` resource. A token for another installation or application resource does not qualify.
 
 ## Publish from an agent

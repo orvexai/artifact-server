@@ -667,7 +667,7 @@ describe("authenticated CLI profiles and remote publication", () => {
       expect(login.stderr).toContain(`${oauth.origin}/authorize?`);
       expect(login.stderr).toContain("No browser could be opened on this machine");
       expect(login.stderr).toContain("exited with code 3");
-      expect(login.stderr).toContain("--headless");
+      expect(login.stderr).toContain("--device");
       expect(oauth.observations.codeExchangeCount).toBe(0);
     } finally {
       await oauth.stop();
@@ -675,9 +675,9 @@ describe("authenticated CLI profiles and remote publication", () => {
     }
   }, 30_000);
 
-  test("completes headless login from a pasted redirect URL", async () => {
+  test("rejects the removed --headless login mode", async () => {
     const temporaryDirectory = await mkdtemp(
-      path.join(tmpdir(), "artifact-server-cli-headless-paste-"),
+      path.join(tmpdir(), "artifact-server-cli-removed-headless-"),
     );
     const environment = await credentialHelperEnvironment(
       path.join(temporaryDirectory, "credential-helper.mjs"),
@@ -685,140 +685,19 @@ describe("authenticated CLI profiles and remote publication", () => {
     );
     const oauth = await startOAuthFixture();
     try {
-      const login = startCliSession([
-        "auth",
-        "login",
-        oauth.origin,
-        "--headless",
-        "--profile-data",
-        path.join(temporaryDirectory, "profiles"),
+      const login = await runCli([
+        "auth", "login", oauth.origin, "--headless",
+        "--profile-data", path.join(temporaryDirectory, "profiles"),
       ], environment);
-      const authorizationUrl = await login.authorizationUrl();
-      // A browser on another machine cannot reach this loopback listener, so
-      // the person copies the redirect from the address bar instead.
-      const authorization = await fetch(authorizationUrl, {redirect: "manual"});
-      const redirect = authorization.headers.get("location");
-      expect(redirect).toMatch(/^http:\/\/127\.0\.0\.1:45678\/oauth\/callback\?/u);
-      login.writeLine(redirect ?? "");
-      const result = await login.finished;
-      expect(result.exitCode).toBe(0);
-      expect(profileOutputSchema.parse(JSON.parse(result.stdout))).toMatchObject({
-        authentication: "oauth",
-        status: "authenticated",
-      });
-      expect(oauth.observations.pkceVerified).toBe(true);
-      expect(result.stderr).not.toContain("Standard input closed");
-    } finally {
-      await oauth.stop();
-      await rm(temporaryDirectory, {force: true, recursive: true});
-    }
-  }, 30_000);
-
-  // An agent runs the command with standard input closed; a person may still
-  // sign in with a browser on this machine.
-  test.each([
-    {closeInput: false, input: "open"},
-    {closeInput: true, input: "closed"},
-  ])("completes headless login from the loopback callback with $input standard input", async ({closeInput}) => {
-    const temporaryDirectory = await mkdtemp(
-      path.join(tmpdir(), "artifact-server-cli-headless-loopback-"),
-    );
-    const environment = await credentialHelperEnvironment(
-      path.join(temporaryDirectory, "credential-helper.mjs"),
-      path.join(temporaryDirectory, "credential-helper.json"),
-    );
-    const oauth = await startOAuthFixture();
-    try {
-      const login = startCliSession([
-        "auth",
-        "login",
-        oauth.origin,
-        "--headless",
-        "--profile-data",
-        path.join(temporaryDirectory, "profiles"),
-      ], environment);
-      if (closeInput) login.closeInput();
-      const authorizationUrl = await login.authorizationUrl();
-      const browser = await fetch(authorizationUrl, {redirect: "follow"});
-      expect(browser.ok).toBe(true);
-      expect(browser.headers.get("content-security-policy")).toBe(
-        "default-src 'none'; style-src 'unsafe-inline'",
-      );
-      expect(await browser.text()).toContain("Houston Artifacts is connected.");
-      const result = await login.finished;
-      expect(result.exitCode).toBe(0);
-      expect(profileOutputSchema.parse(JSON.parse(result.stdout))).toMatchObject({
-        authentication: "oauth",
-        status: "authenticated",
-      });
-      expect(result.stderr.includes("Standard input closed")).toBe(closeInput);
+      expect(login.exitCode).not.toBe(0);
+      expect(login.stderr).toContain("unknown option '--headless'");
+      expect(oauth.observations.codeExchangeCount).toBe(0);
     } finally {
       await oauth.stop();
       await rm(temporaryDirectory, {force: true, recursive: true});
     }
   }, 30_000);
 });
-
-interface CliSession {
-  readonly finished: Promise<ProcessResult>;
-  authorizationUrl(): Promise<string>;
-  closeInput(): void;
-  writeLine(line: string): void;
-}
-
-/** Run the CLI with standard input left open, like a person at a terminal. */
-function startCliSession(
-  argumentsToPass: readonly string[],
-  environment: NodeJS.ProcessEnv,
-): CliSession {
-  const child = spawn(cliExecutable, [cliEntrypoint, ...argumentsToPass], {
-    cwd: repositoryRoot,
-    env: environment,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  let stdout = "";
-  let stderr = "";
-  const stderrListeners = new Set<() => void>();
-  child.stdout.setEncoding("utf8");
-  child.stderr.setEncoding("utf8");
-  child.stdout.on("data", (chunk: string) => {
-    stdout += chunk;
-  });
-  child.stderr.on("data", (chunk: string) => {
-    stderr += chunk;
-    for (const listener of stderrListeners) listener();
-  });
-  const finished = new Promise<ProcessResult>((resolve, reject) => {
-    child.once("error", reject);
-    child.once("close", (code) => {
-      for (const listener of stderrListeners) listener();
-      resolve({exitCode: code ?? -1, stderr, stdout});
-    });
-  });
-  return {
-    finished,
-    authorizationUrl: () => new Promise((resolve, reject) => {
-      const check = () => {
-        const match = /https?:\/\/\S+\/authorize\?\S+/u.exec(stderr);
-        if (match !== null) {
-          stderrListeners.delete(check);
-          resolve(match[0]);
-        } else if (child.exitCode !== null) {
-          stderrListeners.delete(check);
-          reject(new Error(`CLI exited before printing an authorization URL: ${stderr}`));
-        }
-      };
-      stderrListeners.add(check);
-      check();
-    }),
-    closeInput: () => {
-      child.stdin.end();
-    },
-    writeLine: (line) => {
-      child.stdin.write(`${line}\n`, "utf8");
-    },
-  };
-}
 
 interface ProcessResult {
   readonly exitCode: number;

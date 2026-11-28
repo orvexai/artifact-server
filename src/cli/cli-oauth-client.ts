@@ -1,5 +1,4 @@
 import {type ChildProcess, spawn} from "node:child_process";
-import {createInterface} from "node:readline/promises";
 import {createHash, randomBytes} from "node:crypto";
 import {createServer, type Server} from "node:http";
 import path from "node:path";
@@ -40,8 +39,6 @@ const deviceLifetimeCapSeconds = 900;
 const deviceIntervalCapSeconds = 900;
 const deviceSlowDownSeconds = 5;
 const deviceRequestTimeoutMs = 10_000;
-// Openers such as xdg-open fail within milliseconds when no browser exists.
-const browserLaunchGraceMilliseconds = 1_500;
 const protectedResourceMetadataSchema = z.object({
   authorization_servers: z.array(z.url()).min(1),
   bearer_methods_supported: z.array(z.string()).optional(),
@@ -110,18 +107,7 @@ export const loginWithBrowserOAuth = Effect.fn("CliOAuth.login")(
     environment: NodeJS.ProcessEnv = process.env,
     basePath = "",
   ): Effect.fn.Return<CliOAuthLoginResult, CliAuthenticationError> {
-    return yield* loginWithOAuth(origin, false, environment, basePath);
-  },
-);
-
-/** Complete OAuth login on a headless host by accepting a pasted redirect code. */
-export const loginWithHeadlessOAuth = Effect.fn("CliOAuth.loginHeadless")(
-  function*(
-    origin: string,
-    environment: NodeJS.ProcessEnv = process.env,
-    basePath = "",
-  ): Effect.fn.Return<CliOAuthLoginResult, CliAuthenticationError> {
-    return yield* loginWithOAuth(origin, true, environment, basePath);
+    return yield* loginWithOAuth(origin, environment, basePath);
   },
 );
 
@@ -162,7 +148,7 @@ export const loginWithDeviceOAuth = Effect.fn("CliOAuth.loginDevice")(
               && ["unauthorized_client", "invalid_client"].includes(error.data.error)
             ) {
               throw new CliAuthenticationError({
-                message: "The identity provider has not enabled device sign-in for the artifact-server client. Ask an administrator to enable it, or use --headless.",
+                message: "The identity provider has not enabled device sign-in for the artifact-server client. Ask an administrator to enable the device authorization grant, or sign in on a host with a browser.",
                 reason: "device_authorization_unavailable",
               });
             }
@@ -246,7 +232,7 @@ function checkedOAuthEndpoint(value: string): URL {
 
 function deviceAuthorizationUnavailable(): CliAuthenticationError {
   return new CliAuthenticationError({
-    message: "This server's identity provider does not offer device sign-in. Run artifactserver auth login <server> --headless instead.",
+    message: "This server's identity provider does not offer device sign-in. Run artifactserver auth login <server> on a host with a browser, or ask an administrator to enable device authorization.",
     reason: "device_authorization_unavailable",
   });
 }
@@ -439,7 +425,6 @@ async function postOAuthForm(
 
 function loginWithOAuth(
   origin: string,
-  headless: boolean,
   environment: NodeJS.ProcessEnv,
   basePath: string,
 ): Effect.Effect<CliOAuthLoginResult, CliAuthenticationError> {
@@ -460,7 +445,6 @@ function loginWithOAuth(
       issuer,
       redirectUrl: callback.redirectUrl,
       state,
-      headless,
     });
     const result = yield* Effect.tryPromise({
       try: async () => {
@@ -476,8 +460,6 @@ function loginWithOAuth(
           const query = await waitForAuthorizationResponse({
             browserFailure: provider.browserLaunchFailure(),
             callback,
-            expectedState: state,
-            headless,
           });
           if (query.state !== state) throw new Error("The OAuth callback state was invalid.");
           const completed = query.iss === undefined
@@ -505,9 +487,7 @@ function loginWithOAuth(
       catch: (cause) => cause instanceof CliAuthenticationError
         ? cause
         : new CliAuthenticationError({
-          message: headless
-            ? "Headless OAuth authorization did not complete. Check the pasted code and server OAuth configuration, then run auth login again."
-            : "Browser authorization did not complete. Check the server's OAuth configuration and run auth login again.",
+          message: "Browser authorization did not complete. Check the server's OAuth configuration and run auth login again.",
           reason: "oauth_failed",
         }),
     });
@@ -515,118 +495,34 @@ function loginWithOAuth(
   });
 }
 
-export function parseHeadlessCallbackPaste(value: string, expectedState: string): z.infer<typeof callbackQuerySchema> {
-  const pasted = value.trim();
-  if (!pasted) throw new Error("Paste the authorization code or redirect URL.");
-  if (!pasted.includes("://")) {
-    return callbackQuerySchema.parse({code: pasted, state: expectedState});
-  }
-  const url = new URL(pasted);
-  if (url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)
-    || url.pathname !== "/oauth/callback") {
-    throw new Error("Paste the full loopback OAuth redirect URL or its authorization code.");
-  }
-  const parsed = callbackQuerySchema.parse(Object.fromEntries(url.searchParams));
-  if (parsed.state !== expectedState) throw new Error("The OAuth callback state was invalid.");
-  return parsed;
-}
-
 interface AuthorizationWait {
   readonly browserFailure: Promise<string> | undefined;
   readonly callback: LoopbackCallback;
-  readonly expectedState: string;
-  readonly headless: boolean;
 }
 
 type CallbackQuery = z.infer<typeof callbackQuerySchema>;
 
 /**
- * Wait for whichever authorization response arrives first: the loopback
- * redirect from a browser on this machine, or a redirect URL pasted by a
- * person whose browser cannot reach this machine. Never waits silently on a
- * browser that failed to open.
+ * Wait for the loopback redirect from a browser on this machine. A failed
+ * browser launch directs the user to device authorization rather than asking
+ * them to copy a loopback redirect URL between machines.
  */
 async function waitForAuthorizationResponse(
   wait: AuthorizationWait,
 ): Promise<CallbackQuery> {
-  const interactive = process.stdin.isTTY;
   const browserFailure = wait.browserFailure ?? new Promise<string>(ignoreCallbackResult);
-  const early = wait.headless
-    ? {kind: "pending" as const}
-    : await Promise.race([
-      wait.callback.result.then(
-        (query) => ({kind: "callback" as const, query}),
-        () => ({kind: "pending" as const}),
-      ),
-      browserFailure.then((reason) => ({kind: "browser_failed" as const, reason})),
-      delay(browserLaunchGraceMilliseconds, {kind: "pending" as const}, {ref: false}),
-    ]);
-  if (early.kind === "callback") return early.query;
-  if (early.kind === "browser_failed" && !interactive) {
-    throw noBrowserError(early.reason);
-  }
-  const acceptPaste = wait.headless || interactive;
-  if (early.kind === "browser_failed") {
-    process.stderr.write(`Could not open a browser on this machine (${early.reason}).\n`);
-  }
-  if (acceptPaste) {
-    process.stderr.write(wait.headless || early.kind === "browser_failed"
-      ? "Paste the 127.0.0.1 address from your browser here: "
-      : `Waiting for the browser. If you signed in on another computer, copy the http://127.0.0.1:${cliOAuthCallbackPort}/... address its error page shows and paste it here: `);
-  }
-  const abort = new AbortController();
-  let answered = false;
-  const outcomes: Promise<CallbackQuery>[] = [wait.callback.result];
-  if (acceptPaste) {
-    outcomes.push(readPastedCallback(abort.signal).then((value) => {
-      answered = true;
-      return parseHeadlessCallbackPaste(value, wait.expectedState);
-    }));
-  } else {
-    outcomes.push(browserFailure.then((reason) => Promise.reject(noBrowserError(reason))));
-  }
+  const browserFailed = browserFailure.then((reason) => Promise.reject(noBrowserError(reason)));
+  const outcomes: Promise<CallbackQuery>[] = [wait.callback.result, browserFailed];
   // The losing outcomes settle after the race; observe them so a late
   // rejection is not reported as unhandled.
   for (const outcome of outcomes) void outcome.catch(ignoreCallbackResult);
-  try {
-    return await Promise.race(outcomes);
-  } finally {
-    abort.abort();
-    // End the pending prompt line when the browser completed sign-in instead.
-    if (acceptPaste && !answered) process.stderr.write("\n");
-  }
-}
-
-/**
- * Read one pasted line. When standard input ends first, nothing can be pasted,
- * so this never settles and the loopback callback, or its timeout, decides.
- */
-async function readPastedCallback(signal: AbortSignal): Promise<string> {
-  const terminal = createInterface({input: process.stdin, output: process.stderr});
-  let finished = false;
-  // readline leaves question() pending without notice once its input ends.
-  const inputEnded = new Promise<never>((_resolve) => {
-    // A pasted last line and end of input can arrive together; let the answer
-    // settle first so only a genuinely unanswered prompt reports the wait.
-    terminal.once("close", () => setImmediate(() => {
-      if (finished || signal.aborted) return;
-      process.stderr.write(
-        `\nStandard input closed; waiting up to ${callbackTimeoutMilliseconds / 60_000} minutes for the browser to return to http://127.0.0.1:${cliOAuthCallbackPort}/oauth/callback.\n`,
-      );
-    }));
-  });
-  try {
-    return await Promise.race([terminal.question("", {signal}), inputEnded]);
-  } finally {
-    finished = true;
-    terminal.close();
-  }
+  return Promise.race(outcomes);
 }
 
 function noBrowserError(reason: string): CliAuthenticationError {
   return new CliAuthenticationError({
     message:
-      `No browser could be opened on this machine (${reason}). Run artifactserver auth login with --headless in an interactive terminal, open the printed URL in any browser, and paste the final redirect URL.`,
+      `No browser could be opened on this machine (${reason}). Run artifactserver auth login <server> --device and approve the sign-in from any device with a browser.`,
     reason: "browser_authorization_unavailable",
   });
 }
@@ -757,7 +653,6 @@ interface OAuthProviderOptions {
   readonly issuer?: string;
   readonly redirectUrl: string;
   readonly rejectBrowserRedirect?: boolean;
-  readonly headless?: boolean;
   readonly state: string;
   readonly stored?: Extract<StoredCliCredential, {readonly kind: "oauth"}>;
 }
@@ -767,7 +662,6 @@ class ArtifactServerOAuthProvider implements OAuthClientProvider {
   readonly redirectUrl: string;
   readonly #environment: NodeJS.ProcessEnv;
   readonly #rejectBrowserRedirect: boolean;
-  readonly #headless: boolean;
   readonly #state: string;
   #browserLaunchFailure: Promise<string> | undefined;
   #clientInformation: StoredOAuthClientInformation | undefined;
@@ -779,7 +673,6 @@ class ArtifactServerOAuthProvider implements OAuthClientProvider {
   constructor(options: OAuthProviderOptions) {
     this.#environment = options.environment;
     this.#rejectBrowserRedirect = options.rejectBrowserRedirect ?? false;
-    this.#headless = options.headless ?? false;
     this.#state = options.state;
     this.redirectUrl = options.redirectUrl;
     const storedClientInformation = options.stored?.clientInformation;
@@ -846,21 +739,6 @@ class ArtifactServerOAuthProvider implements OAuthClientProvider {
   redirectToAuthorization(url: URL): Promise<void> {
     if (this.#rejectBrowserRedirect) {
       return Promise.reject(new Error("A new browser login is required."));
-    }
-    if (this.#headless) {
-      process.stderr.write(`
-Sign in to Houston Artifacts from any computer with a browser:
-
-  1. Open this link (click it, or copy it into your browser):
-     ${terminalLink(url)}
-  2. Sign in. Your browser then tries to open an address starting with
-     http://127.0.0.1:${cliOAuthCallbackPort}/oauth/callback and shows an error such as
-     "This site can't be reached". That is expected: the address is meant
-     for this machine, not the computer your browser runs on.
-  3. Copy the whole address from the browser's address bar and paste it below.
-
-`);
-      return Promise.resolve();
     }
     // Print the address before launching so sign-in never depends on the
     // opener actually reaching a browser.
