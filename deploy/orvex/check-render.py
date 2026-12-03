@@ -55,7 +55,15 @@ def self_test() -> None:
         pass
     else:
         raise AssertionError("production .invalid placeholder was not refused")
-    print("check-render self-test: PASS (CNPG pod-template labels and production placeholders refused)")
+    route = {"kind": "HTTPRoute", "metadata": {"name": "artifact-server"}}
+    refuse_pre_cutover_routes("production", [{"kind": "Service"}])
+    try:
+        refuse_pre_cutover_routes("production", [{"kind": "Service"}, route])
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("production HTTPRoute before the cutover was not refused")
+    print("check-render self-test: PASS (CNPG pod-template labels, production placeholders and pre-cutover HTTPRoutes refused)")
 
 
 def refuse_invalid_production_values(env: str, documents: list[dict[str, Any]]) -> None:
@@ -63,6 +71,19 @@ def refuse_invalid_production_values(env: str, documents: list[dict[str, Any]]) 
         rendered = "\n".join(yaml.safe_dump(doc, sort_keys=False) for doc in documents if doc)
         if ".invalid" in rendered:
             raise SystemExit("production: placeholder .invalid value must be replaced before deployment")
+
+
+def refuse_pre_cutover_routes(env: str, documents: list[dict[str, Any]]) -> None:
+    """Production emits 0 HTTPRoutes until the DNS cutover.
+
+    Platform R12 denies a route when the hosted admin's hostnames allowlist is empty, so a route in the first
+    production sync would fail it. The cutover PR re-adds routes.yaml to production/kustomization.yaml together
+    with the overlay hostnames and orvex-overlay #96, and changes this check to expect the routes.
+    """
+    routes = [d for d in documents if d and d.get("kind") == "HTTPRoute"]
+    if routes:
+        names = sorted(str((d.get("metadata") or {}).get("name")) for d in routes)
+        raise SystemExit(f"{env}: expected 0 HTTPRoutes before the cutover, found {len(routes)}: {names}")
 
 
 def check(env: str, documents: list[dict[str, Any]]) -> None:
@@ -128,8 +149,7 @@ def check(env: str, documents: list[dict[str, Any]]) -> None:
         admin_env = [e for e in deployments[0].get("spec", {}).get("template", {}).get("spec", {}).get("containers", [{}])[0].get("env", []) if e.get("name") == "ARTIFACT_SERVER_BOOTSTRAP_ADMIN_EMAIL"]
         if len(admin_env) != 1 or "value" in admin_env[0] or admin_env[0].get("valueFrom", {}).get("secretKeyRef") != {"name": "artifact-server-runtime", "key": "bootstrap-admin-email"}:
             raise SystemExit("production: bootstrap admin address must come from the carried runtime Secret")
-        if not any(d and d.get("kind") == "HTTPRoute" for d in documents):
-            raise SystemExit("production: expected gateway HTTPRoutes")
+        refuse_pre_cutover_routes(env, documents)
     else:
         if any(d and "auth.eu-central-1.myidp.cloud" in str(d) for d in documents):
             raise SystemExit("rehearsal: today's Keycloak hostname is production-only")
@@ -139,7 +159,7 @@ def check(env: str, documents: list[dict[str, Any]]) -> None:
             raise SystemExit("rehearsal: every outbound worker CronJob must be suspended")
         if any(d and d.get("kind") == "ExternalSecret" and any(x.get("secretKey") == "oidc-directory-client-secret" for x in (d.get("spec", {}).get("data") or [])) for d in documents):
             raise SystemExit("rehearsal: directory client secret is forbidden")
-    print(f"{env}: PASS ({len(documents)} resources; digest pins, allow-list, CNPG, routes, backup policy and pod-label guard)")
+    print(f"{env}: PASS ({len(documents)} resources; digest pins, allow-list, CNPG, 0 HTTPRoutes pre-cutover, backup policy and pod-label guard)")
 
 
 if len(sys.argv) == 2 and sys.argv[1] == "--self-test":
