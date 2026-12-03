@@ -13,7 +13,10 @@ resources:
   - database.yaml
   - runtime-secret.yaml
   - chart.yaml
-  - routes.yaml
+  # routes.yaml is NOT listed on purpose: production emits 0 HTTPRoutes until the DNS cutover. Platform R12 denies a
+  # route when the hosted admin's hostnames allowlist is empty (orvex-overlay hostedApps[].hostnames), so the first
+  # production sync would fail. The cutover PR re-adds routes.yaml here together with the overlay hostnames and
+  # orvex-overlay #96 (appDomains). check-render.py asserts 0 HTTPRoutes until then.
 patches:
   - target:
       kind: Deployment

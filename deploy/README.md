@@ -1,9 +1,11 @@
 # Artifact Server on Manchester
 
-`deploy/orvex/production` is the production GitOps root. The production HTTPRoutes match the
-configured hostnames, but DNS remains on today's cluster until the move; verify production with the
-host header supplied by Bring-up through the Manchester gateway. There are no ExternalDNS records
-in the production render.
+`deploy/orvex/production` is the production GitOps root. It emits 0 HTTPRoutes until the DNS cutover:
+`routes.yaml` stays in the folder but is not listed in `production/kustomization.yaml`, because Platform
+R12 denies a route while the hosted admin's hostnames allowlist is empty and the first production sync
+would fail. The cutover PR re-adds `routes.yaml` together with the overlay hostnames and orvex-overlay #96,
+and updates `check-render.py` to expect the routes. DNS remains on today's cluster until the move. There are
+no ExternalDNS records in the production render.
 
 `deploy/orvex/rehearsal` is a separate, empty environment with no hostnames or HTTPRoutes. Reach it
 only with `kubectl -n artifact-server-rehearsal port-forward svc/artifact-server 8787:80` after the
