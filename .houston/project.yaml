@@ -9,3 +9,6 @@ bead_prefix: artifact-server
 coordination_bead: artifact-server-d2b
 tracker:
   kind: beads
+runtime:
+  mode: omnigent
+  adapter: houston-omnigent
