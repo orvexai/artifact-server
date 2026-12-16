@@ -1210,12 +1210,22 @@ export class PostgresIdentityRepository implements BootstrapManagedApiKeyReposit
         )
         ON CONFLICT (installation_id, provider, subject) DO UPDATE SET
           email = EXCLUDED.email,
-          bound_at = EXCLUDED.bound_at,
           identity_provider = COALESCE(EXCLUDED.identity_provider, external_identities.identity_provider)
         WHERE external_identities.member_id = EXCLUDED.member_id
+          AND (external_identities.email IS DISTINCT FROM EXCLUDED.email
+            OR (EXCLUDED.identity_provider IS NOT NULL AND
+              external_identities.identity_provider IS DISTINCT FROM EXCLUDED.identity_provider))
         RETURNING member_id`;
       }));
-      if (changed.length !== 1) throw identityBindingConflict();
+      if (changed.length !== 1) {
+        const existing = await this.#database.run(Effect.gen(function*() {
+          const sql = yield* SqlClient;
+          return yield* sql`SELECT member_id FROM external_identities
+            WHERE installation_id = ${installationId} AND provider = ${command.provider}
+              AND subject = ${command.subject}`;
+        }));
+        if (existing[0]?.["member_id"] !== command.memberId) throw identityBindingConflict();
+      }
     } catch (cause) {
       if (cause instanceof IdentityConflict) throw cause;
       if (isConstraintFailure(cause)) throw identityBindingConflict();

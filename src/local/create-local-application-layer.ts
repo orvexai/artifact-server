@@ -1199,7 +1199,7 @@ export function createApplicationLayer(
               credential,
             );
             principal = yield* installationAccess.authenticateExternalIdentity(
-              identity,
+              identity, verified.provider.startsWith("oidc:") && identity.provider === verified.provider,
             );
           }
           return principal;
@@ -1248,7 +1248,9 @@ export function createApplicationLayer(
         const verified = yield* verifier.verify(credential);
         if (verified.provisionerClient === true) {
           const identity = yield* verifier.resolveIdentity(verified, credential);
-          const principal = yield* installationAccess.authenticateExternalIdentity(identity);
+          const principal = yield* installationAccess.authenticateExternalIdentity(
+            identity, verified.provider.startsWith("oidc:") && identity.provider === verified.provider,
+          );
           return {
             clientId: verified.clientId,
             expiresAt: verified.expiresAt,
@@ -1265,7 +1267,9 @@ export function createApplicationLayer(
         );
         if (principal === null) {
           const identity = yield* verifier.resolveIdentity(verified, credential);
-          principal = yield* installationAccess.authenticateExternalIdentity(identity);
+          principal = yield* installationAccess.authenticateExternalIdentity(
+            identity, verified.provider.startsWith("oidc:") && identity.provider === verified.provider,
+          );
         }
         return {
           clientId: verified.clientId,

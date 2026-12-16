@@ -406,6 +406,7 @@ export interface InstallationAccessOperations {
   ) => Effect.Effect<Principal, AuthenticationRequired | IdentityRepositoryFailure>;
   readonly authenticateExternalIdentity: (
     identity: ExternalIdentity,
+    bearerOnly?: boolean,
   ) => Effect.Effect<
     Principal,
     IdentityAdmissionDenied | IdentityConflict | IdentityRepositoryFailure
@@ -1200,6 +1201,8 @@ function makeInstallationAccessService(
     email: string,
     member: InstallationMember | null,
     trustPresentedGroups: boolean,
+    bearerOnly: boolean,
+    exactBindingMatch: boolean,
   ) {
     // The configured roles decide until the directory sync has stored them,
     // and always without a directory sync; after that the stored roles do.
@@ -1245,6 +1248,8 @@ function makeInstallationAccessService(
         message: "This person is not in a group admitted to Houston Artifacts.",
       }));
     }
+    if (member !== null && bearerOnly && exactBindingMatch &&
+      member.status === memberStatuses.active && member.role === role) return member;
     if (member !== null) {
       const changed = yield* dependencies.repository.setMemberRole(
         dependencies.installationId,
@@ -1331,6 +1336,8 @@ function makeInstallationAccessService(
     identity: ExternalIdentity,
     email: string,
     existingMember: InstallationMember | null,
+    bearerOnly: boolean,
+    exactBindingMatch: boolean,
   ): Effect.fn.Return<
     InstallationMember,
     IdentityAdmissionDenied | IdentityConflict | IdentityNotFound | IdentityRepositoryFailure
@@ -1388,7 +1395,8 @@ function makeInstallationAccessService(
           role: organization.role,
         });
       }
-    } else {
+    } else if (!(bearerOnly && exactBindingMatch &&
+      member.status === memberStatuses.active && member.role === organization.role)) {
       const updateRole = dependencies.repository.setOrganizationMemberRole ??
         dependencies.repository.setMemberRole;
       member = yield* updateRole(
@@ -1414,7 +1422,7 @@ function makeInstallationAccessService(
 
   const resolveExternalMember = Effect.fn(
     "InstallationAccessService.resolveExternalMember",
-  )(function*(identity: ExternalIdentity, trustPresentedGroups = false) {
+  )(function*(identity: ExternalIdentity, trustPresentedGroups = false, bearerOnly = false) {
     if (identity.serviceAccount === true) {
       return yield* Effect.fail(new IdentityAdmissionDenied({
         message: "Service accounts cannot authenticate as members.",
@@ -1436,6 +1444,7 @@ function makeInstallationAccessService(
       identity.provider,
       identity.subject,
     );
+    const exactBindingMatch = member !== null;
     let matchedByEmail = false;
     if (member === null) {
       member = yield* dependencies.repository.findActiveMemberByEmail(
@@ -1456,7 +1465,9 @@ function makeInstallationAccessService(
       }));
     }
     if (dependencies.organizationAdmission !== undefined) {
-      member = yield* applyOrganizationAdmission(identity, email, member);
+      member = yield* applyOrganizationAdmission(
+        identity, email, member, bearerOnly, exactBindingMatch,
+      );
     } else if (groupRolePolicy !== null) {
       member = yield* applyGroupRole(
         groupRolePolicy,
@@ -1464,6 +1475,8 @@ function makeInstallationAccessService(
         email,
         member,
         trustPresentedGroups,
+        bearerOnly,
+        exactBindingMatch,
       );
     } else if (member === null) {
       const hasMembers = yield* dependencies.repository.hasMembers(
@@ -1535,7 +1548,7 @@ function makeInstallationAccessService(
 
   const authenticateExternalIdentity = Effect.fn(
     "InstallationAccessService.authenticateExternalIdentity",
-  )(function*(identity: ExternalIdentity) {
+  )(function*(identity: ExternalIdentity, bearerOnly = false) {
     if (identity.serviceAccount === true) {
       if (groupRolePolicy === null) {
         return yield* new IdentityAdmissionDenied({
@@ -1602,7 +1615,7 @@ function makeInstallationAccessService(
         serviceAccountSource: "oidc" as const,
       });
     }
-    const member = yield* resolveExternalMember(identity, true);
+    const member = yield* resolveExternalMember(identity, true, bearerOnly);
     return yield* withTenantStaffContext(humanPrincipal(member));
   });
 

@@ -24,6 +24,7 @@ import {
 } from "@modelcontextprotocol/server";
 
 import {startExternalStorageServer} from "../../src/external-storage/start-external-storage-server.js";
+import {createOrganizationRouter} from "../../src/external-storage/create-organization-router.js";
 import {checkExternalStorageIntegrity} from
   "../../src/lifecycle/integrity-check.js";
 import {createS3ObjectStorageProviderFactory} from
@@ -2341,6 +2342,44 @@ describe.sequential("external-storage Postgres and S3 runtime", () => {
 
     const stillAlive = await fetch(`${server.baseUrl}/health`);
     expect(stillAlive.status).toBe(200);
+  });
+
+  test("ORG-ROUTER-HEALTH-001: liveness skips registry lookup while readiness waits and close fails closed", async () => {
+    const identity = {apiToken: managedTestKey("org-router-health"), installationId: `router-health-${randomUUID()}`};
+    const router = await createOrganizationRouter({
+      apiToken: Redacted.make(identity.apiToken), applicationOrigin: "https://artifacts.example.com",
+      bootstrapAdministratorEmail: oidcAdministratorEmail, browserAccess: privateTeamBrowserAccess(browserLoginKinds.oidc),
+      contentDomain: "content.example.net", databaseUrl: Redacted.make(environment.databaseUrl),
+      installationId: identity.installationId, organizationStaffGroups: ["/Developers"],
+      interactiveIdentityProvider: createOidcIdentityProvider({applicationOrigin: "https://artifacts.example.com", clientId: "health-test", clientSecret: null, issuer: oidcProvider.issuer, scopes: "openid email profile"}),
+      objectStorage: createS3ObjectStorageProviderFactory({accessKeyId: environment.accessKey, bucket, endpoint: environment.endpoint, forcePathStyle: true, region, secretAccessKey: Redacted.make(environment.secretKey)}),
+    });
+    let acquired!: () => void;
+    let release!: () => void;
+    const locked = new Promise<void>((resolve) => acquired = resolve);
+    const gate = new Promise<void>((resolve) => release = resolve);
+    const holder = withMigrationFixtureConnection(Effect.gen(function*() {
+      const sql = yield* SqlClient;
+      yield* sql.withTransaction(Effect.gen(function*() {
+        yield* sql`LOCK TABLE artifact_installations IN ACCESS EXCLUSIVE MODE`;
+        acquired();
+        yield* Effect.promise(() => gate);
+      }));
+    }));
+    const healthRequest = (routePath: string) => router.fetch(new Request(`http://artifacts.example.com${routePath}`, {headers: {Host: "artifacts.example.com"}}));
+    try {
+      await locked;
+      const health = await healthRequest("/health");
+      expect(health.status).toBe(200);
+      expect(await health.json()).toEqual({status: "ok"});
+      const readyPromise = healthRequest("/ready");
+      expect(await Promise.race([readyPromise.then(() => false), new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 100))])).toBe(true);
+      release();
+      expect((await readyPromise).status).toBe(200);
+      await holder;
+      await router.close();
+      expect((await healthRequest("/health")).status).toBe(503);
+    } finally { release(); await holder; await router.close(); }
   });
 
   test("external-storage foundation: Postgres serves the comment lifecycle, paging, and same-instant ledger keys", async () => {

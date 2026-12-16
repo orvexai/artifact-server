@@ -300,6 +300,9 @@ export async function createOrganizationRouter(
         if (!requestHostMatchesUrl(request, sourceUrl)) {
           return new Response("Bad Request", {status: 400});
         }
+        if (request.method === "GET" && sourceUrl.pathname === "/health") {
+          return Response.json({status: "ok"});
+        }
         const contentHostRequest = contentTokenFromHost(request, config.contentDomain);
         const contentHost = contentHostRequest.isContentHost;
         const applicationPath = sourceUrl.pathname.replace(/^\/o\/[^/]+(?=\/api\/v1\/platform\/)/u, "");
