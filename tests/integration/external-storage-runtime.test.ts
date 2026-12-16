@@ -2372,6 +2372,9 @@ describe.sequential("external-storage Postgres and S3 runtime", () => {
       const health = await healthRequest("/health");
       expect(health.status).toBe(200);
       expect(await health.json()).toEqual({status: "ok"});
+      const unknownContentHost = await router.fetch(new Request("http://unknown.content.example.net/health", {headers: {Host: "unknown.content.example.net"}}));
+      expect(unknownContentHost.status).toBe(404);
+      expect(await unknownContentHost.json().catch(() => null)).not.toEqual({status: "ok"});
       const readyPromise = healthRequest("/ready");
       expect(await Promise.race([readyPromise.then(() => false), new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 100))])).toBe(true);
       release();

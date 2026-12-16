@@ -4207,19 +4207,39 @@ describe.sequential("organization tenancy security boundary", () => {
       `http://artifacts.example.com${path}`, {headers: {Host: "artifacts.example.com", ...Object.fromEntries(new Headers(init.headers).entries())}, ...init}, router.hostname, router.port,
     );
     expect((await call("/o/orvex/api/v1/session", {headers: {Cookie: cookie.split(";", 1)[0] ?? ""}})).status).toBe(200);
-    const unlock = await holdPolicyLock();
+    const snapshotMember = () => database.runInInstallation(installationId, Effect.gen(function*() {
+      const sql = yield* SqlClient;
+      return yield* sql`SELECT role, status, updated_at FROM installation_members
+        WHERE installation_id = ${installationId} AND email = 'steady-bearer@example.test'`;
+    }));
+    const before = await snapshotMember();
+    expect(before).toHaveLength(1);
+    let acquired!: () => void;
+    let release!: () => void;
+    const locked = new Promise<void>((resolve) => acquired = resolve);
+    const gate = new Promise<void>((resolve) => release = resolve);
+    const holder = withMigrationFixtureConnection(Effect.gen(function*() {
+      const sql = yield* SqlClient;
+      yield* sql.withTransaction(Effect.gen(function*() {
+        yield* sql`SELECT pg_advisory_xact_lock(
+          hashtextextended(${`artifact-server:member-policy:${installationId}`}, 0)
+        )`;
+        yield* sql`LOCK TABLE application_sessions IN ACCESS EXCLUSIVE MODE`;
+        acquired();
+        yield* Effect.promise(() => gate);
+      }));
+    }));
+    await locked;
     try {
-      const requests = Promise.all([
-        call("/o/orvex/api/v1/session", {headers: {Authorization: "Bearer steady-oidc-bearer"}}),
-        call("/o/orvex/api/v1/session", {headers: {Cookie: cookie.split(";", 1)[0] ?? ""}}),
-        call("/o/orvex/mcp", {method: "POST", headers: {Accept: "application/json, text/event-stream", Authorization: "Bearer steady-oidc-bearer", "Content-Type": "application/json", Origin: applicationOrigin}, body: JSON.stringify({id: "steady", jsonrpc: "2.0", method: "tools/list"})}),
-      ]);
-      const completed = await Promise.race([requests.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1_000))]);
-      expect(completed).toBe(true);
-      const responses = await requests;
-      expect(responses.map(({status}) => status)).toEqual([200, 200, 200]);
+      const bearerSession = await call("/o/orvex/api/v1/session", {headers: {Authorization: "Bearer steady-oidc-bearer"}});
+      expect(bearerSession.status).toBe(200);
+      const mcp = await call("/o/orvex/mcp", {method: "POST", headers: {Accept: "application/json, text/event-stream", Authorization: "Bearer steady-oidc-bearer", "Content-Type": "application/json", Origin: applicationOrigin}, body: JSON.stringify({id: "steady", jsonrpc: "2.0", method: "tools/list"})});
+      expect(mcp.status).toBe(200);
+      const cookieSession = await call("/o/orvex/api/v1/session", {headers: {Cookie: cookie.split(";", 1)[0] ?? ""}});
+      expect(cookieSession.status).toBe(200);
       expect(await hasPolicyLockWaiter()).toBe(false);
-    } finally { await unlock(); }
+      expect(await snapshotMember()).toEqual(before);
+    } finally { release(); await holder; }
   });
 
   test("ORG-TENANCY-LOCK-EMAIL-FALLBACK: email match retains the role mutation path", async () => {
