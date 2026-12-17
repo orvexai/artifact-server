@@ -408,6 +408,34 @@ describe.sequential("organization tenancy security boundary", () => {
   let orgBPathContentToken = "";
   let legacyPathContentToken = "";
 
+  const holdPolicyLock = async () => {
+    let acquired!: () => void;
+    let release!: () => void;
+    const locked = new Promise<void>((resolve) => acquired = resolve);
+    const gate = new Promise<void>((resolve) => release = resolve);
+    const held = withMigrationFixtureConnection(Effect.gen(function*() {
+      const sql = yield* SqlClient;
+      yield* sql.withTransaction(Effect.gen(function*() {
+        yield* sql`SELECT pg_advisory_xact_lock(
+          hashtextextended(${`artifact-server:member-policy:${installationId}`}, 0)
+        )`;
+        acquired();
+        yield* Effect.promise(() => gate);
+      }));
+    }));
+    await locked;
+    return async () => { release(); await held; };
+  };
+  const hasPolicyLockWaiter = async () => withMigrationFixtureConnection(Effect.gen(function*() {
+    const sql = yield* SqlClient;
+    const rows = yield* sql<{readonly count: number}>`
+      SELECT COUNT(*)::integer AS count FROM pg_stat_activity
+      WHERE application_name = 'artifact-server:organization-router'
+        AND wait_event_type = 'Lock' AND query LIKE '%pg_advisory_xact_lock%'
+    `.withoutTransform;
+    return (rows[0]?.count ?? 0) > 0;
+  }));
+
   beforeAll(async () => {
     if (databaseUrl === undefined || endpoint === undefined || accessKey === undefined || secretKey === undefined) {
       throw new Error("Run this test through scripts/with-external-storage-test-providers.sh.");
@@ -520,12 +548,14 @@ describe.sequential("organization tenancy security boundary", () => {
         if (token === "invalid") return Effect.fail(new AuthenticationRequired({message: "Invalid test bearer."}));
         const staffMailbox = token === "tenant-staff-mailbox-token";
         const orvexOwner = token === orvexOwnerOAuthToken;
+        const steadyBearer = token === "steady-oidc-bearer";
+        const emailFallback = token === "email-fallback-bearer";
         return Effect.succeed({
-          clientId: staffMailbox ? "tenant-staff-mailbox" : orvexOwner ? "orvex-directory-owner" : "orgvex-service",
+          clientId: staffMailbox ? "tenant-staff-mailbox" : orvexOwner ? "orvex-directory-owner" : steadyBearer ? "steady-bearer" : emailFallback ? "email-fallback" : "orgvex-service",
           expiresAt: Math.floor(Date.now() / 1_000) + 60,
-          provider: staffMailbox || orvexOwner ? oidc.issuer : "test-oidc",
+          provider: steadyBearer || emailFallback ? `oidc:${oidc.issuer}` : staffMailbox || orvexOwner ? oidc.issuer : "test-oidc",
           scopes: [],
-          subject: staffMailbox ? "tenant-staff-mailbox-subject" : orvexOwner ? "orvex-directory-owner-subject" : "service-account",
+          subject: staffMailbox ? "tenant-staff-mailbox-subject" : orvexOwner ? "orvex-directory-owner-subject" : steadyBearer ? "steady-bearer-subject" : emailFallback ? "email-fallback-subject" : "service-account",
         });
       },
       resolveIdentity: (verified) => verified.subject === "tenant-staff-mailbox-subject"
@@ -547,6 +577,16 @@ describe.sequential("organization tenancy security boundary", () => {
           provider: oidc.issuer,
           serviceAccount: false,
           subject: "orvex-directory-owner-subject",
+        })
+        : verified.subject === "steady-bearer-subject" || verified.subject === "email-fallback-subject"
+        ? Effect.succeed({
+          displayName: "Bearer regression member",
+          email: verified.subject === "steady-bearer-subject" ? "steady-bearer@example.test" : "email-fallback@example.test",
+          emailVerified: true,
+          groups: ["/orvex/admin"],
+          provider: `oidc:${oidc.issuer}`,
+          serviceAccount: false,
+          subject: verified.subject,
         })
         : Effect.succeed({
           displayName: "service account",
@@ -4150,6 +4190,127 @@ describe.sequential("organization tenancy security boundary", () => {
     await withMigrationFixtureConnection(runPostgresMigrations);
     expect(await readFixtureRows()).toEqual(afterFirstRun);
   }, 60_000);
+
+  const ensureOrvexAdminGroup = async () => {
+    const now = new Date().toISOString();
+    await database.runInInstallation(installationId, Effect.gen(function*() {
+      const sql = yield* SqlClient;
+      yield* sql`INSERT INTO directory_groups (installation_id, id, name, path, synced_at)
+        VALUES (${installationId}, 'so7m-orvex-admin', 'orvex-admin', '/orvex/admin', ${now})
+        ON CONFLICT (installation_id, id) DO NOTHING`;
+    }));
+    await new PostgresIdentityRepository(database.forInstallation(installationId)).setGroupRole(
+      installationId, "so7m-orvex-admin", "administrator", now, "test:so7m",
+    );
+  };
+
+  test("ORG-TENANCY-LOCK-STEADY-BEARER: cached session and exact-bound OIDC requests bypass policy locks", async () => {
+    await ensureOrvexAdminGroup();
+    oidc.claims.email = "steady-bearer@example.test";
+    oidc.claims.emailVerified = true;
+    oidc.claims.groups = ["/orvex/admin"];
+    oidc.claims.identityProvider = "google";
+    oidc.claims.subject = "steady-bearer-subject";
+    const base = `http://${router.hostname}:${router.port}`;
+    const login = await startRoutedOidcLogin(base, "orvex");
+    const callback = await fetch(login.callbackUrl, {headers: {Cookie: login.handshakeCookie}, redirect: "manual"});
+    const cookie = callback.headers.getSetCookie().find((value) => value.startsWith("__Host-artifact_session-"));
+    expect(callback.status).toBe(303);
+    if (cookie === undefined) throw new Error("OIDC login did not issue a session cookie.");
+    const call = (path: string, init: RequestInit = {}) => fetchWithHost(
+      `http://artifacts.example.com${path}`, {...init, headers: {Host: "artifacts.example.com", ...Object.fromEntries(new Headers(init.headers).entries())}}, router.hostname, router.port,
+    );
+    expect((await call("/o/orvex/api/v1/session", {headers: {Cookie: cookie.split(";", 1)[0] ?? ""}})).status).toBe(200);
+    const snapshotMember = () => database.runInInstallation(installationId, Effect.gen(function*() {
+      const sql = yield* SqlClient;
+      return yield* sql`SELECT role, status, updated_at FROM installation_members
+        WHERE installation_id = ${installationId} AND email = 'steady-bearer@example.test'`;
+    }));
+    const before = await snapshotMember();
+    expect(before).toHaveLength(1);
+    let acquired!: () => void;
+    let release!: () => void;
+    const locked = new Promise<void>((resolve) => acquired = resolve);
+    const gate = new Promise<void>((resolve) => release = resolve);
+    const holder = withMigrationFixtureConnection(Effect.gen(function*() {
+      const sql = yield* SqlClient;
+      yield* sql.withTransaction(Effect.gen(function*() {
+        yield* sql`SELECT pg_advisory_xact_lock(
+          hashtextextended(${`artifact-server:member-policy:${installationId}`}, 0)
+        )`;
+        yield* sql`LOCK TABLE application_sessions IN ACCESS EXCLUSIVE MODE`;
+        acquired();
+        yield* Effect.promise(() => gate);
+      }));
+    }));
+    await locked;
+    try {
+      const bearerSession = await call("/o/orvex/api/v1/session", {headers: {Authorization: "Bearer steady-oidc-bearer"}});
+      expect(bearerSession.status).toBe(200);
+      const mcp = await call("/o/orvex/mcp", {method: "POST", headers: {Accept: "application/json, text/event-stream", Authorization: "Bearer steady-oidc-bearer", "Content-Type": "application/json", Origin: applicationOrigin}, body: JSON.stringify({id: "steady", jsonrpc: "2.0", method: "tools/list"})});
+      expect(mcp.status).toBe(200);
+      const cookieSession = await call("/o/orvex/api/v1/session", {headers: {Cookie: cookie.split(";", 1)[0] ?? ""}});
+      expect(cookieSession.status).toBe(200);
+      expect(await hasPolicyLockWaiter()).toBe(false);
+      expect(await snapshotMember()).toEqual(before);
+    } finally { release(); await holder; }
+  });
+
+  test("ORG-TENANCY-LOCK-EMAIL-FALLBACK: email match retains the role mutation path", async () => {
+    await ensureOrvexAdminGroup();
+    const memberId = randomUUID();
+    await new PostgresIdentityRepository(database.forInstallation(installationId)).admitMember({
+      createdAt: new Date().toISOString(), displayName: "Fallback member", email: "email-fallback@example.test",
+      id: memberId, installationId, role: "administrator",
+    });
+    const unlock = await holdPolicyLock();
+    try {
+      const responsePromise = fetchWithHost("http://artifacts.example.com/o/orvex/api/v1/session", {
+        headers: {Authorization: "Bearer email-fallback-bearer", Host: "artifacts.example.com"},
+      }, router.hostname, router.port);
+      const observeWaiter = async (attempt = 0): Promise<boolean> => {
+        if (await hasPolicyLockWaiter()) return true;
+        if (attempt === 99) return false;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return observeWaiter(attempt + 1);
+      };
+      const waiting = await observeWaiter();
+      expect(waiting).toBe(true);
+      await unlock();
+      expect((await responsePromise).status).toBe(200);
+      const binding = await database.runInInstallation(installationId, Effect.gen(function*() {
+        const sql = yield* SqlClient;
+        return yield* sql`SELECT member_id FROM external_identities WHERE installation_id = ${installationId}
+          AND provider = ${`oidc:${oidc.issuer}`} AND subject = 'email-fallback-subject'`;
+      }));
+      expect(binding[0]?.["member_id"]).toBe(memberId);
+    } finally { await unlock(); }
+  });
+
+  test("IDENTITY-BINDING-BOUND-AT: refreshes retain first association time and rebinds get a new time", async () => {
+    const repo = new PostgresIdentityRepository(database.forInstallation(installationId));
+    const member = await repo.admitMember({createdAt: new Date().toISOString(), displayName: "Bound identity", email: `bound-${randomUUID()}@example.test`, id: randomUUID(), installationId, role: "administrator"});
+    const key = {memberId: member.id, provider: "https://identity.example.test", subject: randomUUID()};
+    const read = () => database.runInInstallation(installationId, Effect.gen(function*() {
+      const sql = yield* SqlClient;
+      const rows = yield* sql`SELECT bound_at::text AS bound_at, email, identity_provider FROM external_identities
+        WHERE installation_id = ${installationId} AND provider = ${key.provider} AND subject = ${key.subject}`;
+      return rows[0];
+    }));
+    await repo.bindExternalIdentity({...key, email: member.email, identityProvider: "google", boundAt: "2020-01-01T00:00:00.000Z"});
+    const first = await read();
+    await repo.bindExternalIdentity({...key, email: member.email, identityProvider: "google", boundAt: "2021-01-01T00:00:00.000Z"});
+    expect(await read()).toEqual(first);
+    await repo.bindExternalIdentity({...key, email: "changed@example.test", identityProvider: "microsoft", boundAt: "2022-01-01T00:00:00.000Z"});
+    expect(await read()).toMatchObject({bound_at: first?.["bound_at"], email: "changed@example.test", identity_provider: "microsoft"});
+    await database.runInInstallation(installationId, Effect.gen(function*() {
+      const sql = yield* SqlClient;
+      yield* sql`DELETE FROM external_identities WHERE installation_id = ${installationId}
+        AND provider = ${key.provider} AND subject = ${key.subject}`;
+    }));
+    await repo.bindExternalIdentity({...key, email: member.email, boundAt: "2023-01-01T00:00:00.000Z"});
+    expect((await read())?.["bound_at"]).not.toBe(first?.["bound_at"]);
+  });
 });
 
 function trackedObjectStorageFactory(

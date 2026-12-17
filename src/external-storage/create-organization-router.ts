@@ -302,6 +302,9 @@ export async function createOrganizationRouter(
         }
         const contentHostRequest = contentTokenFromHost(request, config.contentDomain);
         const contentHost = contentHostRequest.isContentHost;
+        if (!contentHost && request.method === "GET" && sourceUrl.pathname === "/health") {
+          return Response.json({status: "ok"});
+        }
         const applicationPath = sourceUrl.pathname.replace(/^\/o\/[^/]+(?=\/api\/v1\/platform\/)/u, "");
         if (!contentHost && sourceUrl.pathname === "/") {
           if (request.method !== "GET" && request.method !== "HEAD") return notFound();
