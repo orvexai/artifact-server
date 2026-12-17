@@ -4191,7 +4191,21 @@ describe.sequential("organization tenancy security boundary", () => {
     expect(await readFixtureRows()).toEqual(afterFirstRun);
   }, 60_000);
 
+  const ensureOrvexAdminGroup = async () => {
+    const now = new Date().toISOString();
+    await database.runInInstallation(installationId, Effect.gen(function*() {
+      const sql = yield* SqlClient;
+      yield* sql`INSERT INTO directory_groups (installation_id, id, name, path, synced_at)
+        VALUES (${installationId}, 'so7m-orvex-admin', 'orvex-admin', '/orvex/admin', ${now})
+        ON CONFLICT (installation_id, id) DO NOTHING`;
+    }));
+    await new PostgresIdentityRepository(database.forInstallation(installationId)).setGroupRole(
+      installationId, "so7m-orvex-admin", "administrator", now, "test:so7m",
+    );
+  };
+
   test("ORG-TENANCY-LOCK-STEADY-BEARER: cached session and exact-bound OIDC requests bypass policy locks", async () => {
+    await ensureOrvexAdminGroup();
     oidc.claims.email = "steady-bearer@example.test";
     oidc.claims.emailVerified = true;
     oidc.claims.groups = ["/orvex/admin"];
@@ -4243,6 +4257,7 @@ describe.sequential("organization tenancy security boundary", () => {
   });
 
   test("ORG-TENANCY-LOCK-EMAIL-FALLBACK: email match retains the role mutation path", async () => {
+    await ensureOrvexAdminGroup();
     const memberId = randomUUID();
     await new PostgresIdentityRepository(database.forInstallation(installationId)).admitMember({
       createdAt: new Date().toISOString(), displayName: "Fallback member", email: "email-fallback@example.test",
