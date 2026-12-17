@@ -2346,43 +2346,63 @@ describe.sequential("external-storage Postgres and S3 runtime", () => {
 
   test("ORG-ROUTER-HEALTH-001: liveness skips registry lookup while readiness waits and close fails closed", async () => {
     const identity = {apiToken: managedTestKey("org-router-health"), installationId: `router-health-${randomUUID()}`};
-    const router = await createOrganizationRouter({
-      apiToken: Redacted.make(identity.apiToken), applicationOrigin: "https://artifacts.example.com",
-      bootstrapAdministratorEmail: oidcAdministratorEmail, browserAccess: privateTeamBrowserAccess(browserLoginKinds.oidc),
-      contentDomain: "content.example.net", databaseUrl: Redacted.make(environment.databaseUrl),
-      installationId: identity.installationId, organizationStaffGroups: ["/Developers"],
-      interactiveIdentityProvider: createOidcIdentityProvider({applicationOrigin: "https://artifacts.example.com", clientId: "health-test", clientSecret: null, issuer: oidcProvider.issuer, scopes: "openid email profile"}),
-      objectStorage: createS3ObjectStorageProviderFactory({accessKeyId: environment.accessKey, bucket, endpoint: environment.endpoint, forcePathStyle: true, region, secretAccessKey: Redacted.make(environment.secretKey)}),
-    });
-    let acquired!: () => void;
-    let release!: () => void;
-    const locked = new Promise<void>((resolve) => acquired = resolve);
-    const gate = new Promise<void>((resolve) => release = resolve);
-    const holder = withMigrationFixtureConnection(Effect.gen(function*() {
-      const sql = yield* SqlClient;
-      yield* sql.withTransaction(Effect.gen(function*() {
-        yield* sql`LOCK TABLE artifact_installations IN ACCESS EXCLUSIVE MODE`;
-        acquired();
-        yield* Effect.promise(() => gate);
-      }));
-    }));
-    const healthRequest = (routePath: string) => router.fetch(new Request(`http://artifacts.example.com${routePath}`, {headers: {Host: "artifacts.example.com"}}));
+    const databaseName = `router_health_${randomUUID().replaceAll("-", "")}`;
+    const isolatedDatabase = new URL(environment.databaseUrl);
+    isolatedDatabase.pathname = `/${databaseName}`;
     try {
-      await locked;
-      const health = await healthRequest("/health");
-      expect(health.status).toBe(200);
-      expect(await health.json()).toEqual({status: "ok"});
-      const unknownContentHost = await router.fetch(new Request("http://unknown.content.example.net/health", {headers: {Host: "unknown.content.example.net"}}));
-      expect(unknownContentHost.status).toBe(404);
-      expect(await unknownContentHost.json().catch(() => null)).not.toEqual({status: "ok"});
-      const readyPromise = healthRequest("/ready");
-      expect(await Promise.race([readyPromise.then(() => false), new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 100))])).toBe(true);
-      release();
-      expect((await readyPromise).status).toBe(200);
-      await holder;
-      await router.close();
-      expect((await healthRequest("/health")).status).toBe(503);
-    } finally { release(); await holder; await router.close(); }
+      await withMigrationFixtureConnection(Effect.gen(function*() {
+        const sql = yield* SqlClient;
+        yield* sql.unsafe(`CREATE DATABASE ${databaseName}`);
+      }), environment.databaseUrl);
+      const bootstrapDb = await PostgresDatabase.open({
+        applicationName: "org-router-health-migrate", maxConnections: 1,
+        url: Redacted.make(isolatedDatabase.toString()),
+      }, "apply");
+      await bootstrapDb.close();
+      const router = await createOrganizationRouter({
+        apiToken: Redacted.make(identity.apiToken), applicationOrigin: "https://artifacts.example.com",
+        bootstrapAdministratorEmail: oidcAdministratorEmail, browserAccess: privateTeamBrowserAccess(browserLoginKinds.oidc),
+        contentDomain: "content.example.net", databaseUrl: Redacted.make(isolatedDatabase.toString()),
+        installationId: identity.installationId, organizationStaffGroups: ["/Developers"],
+        interactiveIdentityProvider: createOidcIdentityProvider({applicationOrigin: "https://artifacts.example.com", clientId: "health-test", clientSecret: null, issuer: oidcProvider.issuer, scopes: "openid email profile"}),
+        objectStorage: createS3ObjectStorageProviderFactory({accessKeyId: environment.accessKey, bucket, endpoint: environment.endpoint, forcePathStyle: true, region, secretAccessKey: Redacted.make(environment.secretKey)}),
+      });
+      let acquired!: () => void;
+      let release!: () => void;
+      const locked = new Promise<void>((resolve) => acquired = resolve);
+      const gate = new Promise<void>((resolve) => release = resolve);
+      const holder = withMigrationFixtureConnection(Effect.gen(function*() {
+        const sql = yield* SqlClient;
+        yield* sql.withTransaction(Effect.gen(function*() {
+          yield* sql`LOCK TABLE artifact_installations IN ACCESS EXCLUSIVE MODE`;
+          acquired();
+          yield* Effect.promise(() => gate);
+        }));
+      }), isolatedDatabase.toString());
+      const healthRequest = (routePath: string) => router.fetch(new Request(`http://artifacts.example.com${routePath}`, {headers: {Host: "artifacts.example.com"}}));
+      try {
+        await locked;
+        const health = await healthRequest("/health");
+        expect(health.status).toBe(200);
+        expect(await health.json()).toEqual({status: "ok"});
+        const unknownContentHost = await router.fetch(new Request("http://unknown.content.example.net/health", {headers: {Host: "unknown.content.example.net"}}));
+        expect(unknownContentHost.status).toBe(404);
+        expect(await unknownContentHost.json().catch(() => null)).not.toEqual({status: "ok"});
+        const readyPromise = healthRequest("/ready");
+        expect(await Promise.race([readyPromise.then(() => false), new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 100))])).toBe(true);
+        release();
+        expect((await readyPromise).status).toBe(200);
+        await holder;
+        await router.close();
+        expect((await healthRequest("/health")).status).toBe(503);
+      } finally { release(); await holder; await router.close(); }
+    } finally {
+      await withMigrationFixtureConnection(Effect.gen(function*() {
+        const sql = yield* SqlClient;
+        yield* sql`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = ${databaseName} AND pid <> pg_backend_pid()`;
+        yield* sql.unsafe(`DROP DATABASE IF EXISTS ${databaseName}`);
+      }), environment.databaseUrl);
+    }
   });
 
   test("external-storage foundation: Postgres serves the comment lifecycle, paging, and same-instant ledger keys", async () => {
