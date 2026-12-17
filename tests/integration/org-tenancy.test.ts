@@ -4218,7 +4218,7 @@ describe.sequential("organization tenancy security boundary", () => {
     expect(callback.status).toBe(303);
     if (cookie === undefined) throw new Error("OIDC login did not issue a session cookie.");
     const call = (path: string, init: RequestInit = {}) => fetchWithHost(
-      `http://artifacts.example.com${path}`, {headers: {Host: "artifacts.example.com", ...Object.fromEntries(new Headers(init.headers).entries())}, ...init}, router.hostname, router.port,
+      `http://artifacts.example.com${path}`, {...init, headers: {Host: "artifacts.example.com", ...Object.fromEntries(new Headers(init.headers).entries())}}, router.hostname, router.port,
     );
     expect((await call("/o/orvex/api/v1/session", {headers: {Cookie: cookie.split(";", 1)[0] ?? ""}})).status).toBe(200);
     const snapshotMember = () => database.runInInstallation(installationId, Effect.gen(function*() {
