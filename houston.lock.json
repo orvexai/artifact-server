@@ -1,6 +1,6 @@
 {
   "schema": "houston-lock/v1",
-  "generated": "2026-11-28T20:08:45Z",
+  "generated": "2026-12-22T23:45:10Z",
   "installer": "dev",
   "project": "artifact-server",
   "agents": [
@@ -41,8 +41,8 @@
     "houston-modules": {
       "kind": "git-commit",
       "authority": "authoritative",
-      "pin": "v0.3.133",
-      "resolved": "b7ca37c24583fd1a5736ea2cbdcc5a297f1aff69",
+      "pin": "v0.6.1",
+      "resolved": "1c423f35fccb430b05565165fd31e7d5013503af",
       "observed": "8521a70472dc048e63d226e6e7b401a85a4265ca",
       "provenance": "adopted",
       "dependents": [
