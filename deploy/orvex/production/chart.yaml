@@ -5,10 +5,10 @@ kind: PodDisruptionBudget
 metadata:
   name: artifact-server
   labels:
-    helm.sh/chart: artifact-server-0.1.18
+    helm.sh/chart: artifact-server-0.1.35
     app.kubernetes.io/name: artifact-server
     app.kubernetes.io/instance: artifact-server
-    app.kubernetes.io/version: "0.1.18"
+    app.kubernetes.io/version: "0.1.35"
     app.kubernetes.io/managed-by: Helm
 spec:
   maxUnavailable: 1
@@ -26,10 +26,10 @@ kind: ServiceAccount
 metadata:
   name: artifact-server
   labels:
-    helm.sh/chart: artifact-server-0.1.18
+    helm.sh/chart: artifact-server-0.1.35
     app.kubernetes.io/name: artifact-server
     app.kubernetes.io/instance: artifact-server
-    app.kubernetes.io/version: "0.1.18"
+    app.kubernetes.io/version: "0.1.35"
     app.kubernetes.io/managed-by: Helm
 automountServiceAccountToken: false
 
@@ -40,10 +40,10 @@ kind: Service
 metadata:
   name: artifact-server
   labels:
-    helm.sh/chart: artifact-server-0.1.18
+    helm.sh/chart: artifact-server-0.1.35
     app.kubernetes.io/name: artifact-server
     app.kubernetes.io/instance: artifact-server
-    app.kubernetes.io/version: "0.1.18"
+    app.kubernetes.io/version: "0.1.35"
     app.kubernetes.io/managed-by: Helm
 spec:
   type: ClusterIP
@@ -64,10 +64,10 @@ kind: Deployment
 metadata:
   name: artifact-server
   labels:
-    helm.sh/chart: artifact-server-0.1.18
+    helm.sh/chart: artifact-server-0.1.35
     app.kubernetes.io/name: artifact-server
     app.kubernetes.io/instance: artifact-server
-    app.kubernetes.io/version: "0.1.18"
+    app.kubernetes.io/version: "0.1.35"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: server
 spec:
@@ -120,7 +120,7 @@ spec:
               app.kubernetes.io/component: server
       containers:
         - name: artifact-server
-          image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:12c478cd02bbdd95b4b4707b6cfc99d6860c9a852117572953a10eecc3ce46e1"
+          image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:1f9ca84b5005ffb3f430db2f8f780eb256eab697535c11d9cabdf3020dc23bc4"
           imagePullPolicy: IfNotPresent
           args:
             - start-external-storage
@@ -268,10 +268,10 @@ kind: CronJob
 metadata:
   name: artifact-server-cleanup-staging
   labels:
-    helm.sh/chart: artifact-server-0.1.18
+    helm.sh/chart: artifact-server-0.1.35
     app.kubernetes.io/name: artifact-server
     app.kubernetes.io/instance: artifact-server
-    app.kubernetes.io/version: "0.1.18"
+    app.kubernetes.io/version: "0.1.35"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: cleanup
 spec:
@@ -306,7 +306,7 @@ spec:
             - name: registry-pull
           containers:
             - name: cleanup-staging
-              image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:12c478cd02bbdd95b4b4707b6cfc99d6860c9a852117572953a10eecc3ce46e1"
+              image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:1f9ca84b5005ffb3f430db2f8f780eb256eab697535c11d9cabdf3020dc23bc4"
               imagePullPolicy: IfNotPresent
               args:
                 - maintenance
@@ -431,10 +431,10 @@ kind: CronJob
 metadata:
   name: artifact-server-sync-directory
   labels:
-    helm.sh/chart: artifact-server-0.1.18
+    helm.sh/chart: artifact-server-0.1.35
     app.kubernetes.io/name: artifact-server
     app.kubernetes.io/instance: artifact-server
-    app.kubernetes.io/version: "0.1.18"
+    app.kubernetes.io/version: "0.1.35"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: directory-sync
 spec:
@@ -469,7 +469,7 @@ spec:
             - name: registry-pull
           containers:
             - name: sync-directory
-              image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:12c478cd02bbdd95b4b4707b6cfc99d6860c9a852117572953a10eecc3ce46e1"
+              image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:1f9ca84b5005ffb3f430db2f8f780eb256eab697535c11d9cabdf3020dc23bc4"
               imagePullPolicy: IfNotPresent
               args:
                 - maintenance
@@ -591,10 +591,10 @@ kind: Job
 metadata:
   name: artifact-server-migrate
   labels:
-    helm.sh/chart: artifact-server-0.1.18
+    helm.sh/chart: artifact-server-0.1.35
     app.kubernetes.io/name: artifact-server
     app.kubernetes.io/instance: artifact-server
-    app.kubernetes.io/version: "0.1.18"
+    app.kubernetes.io/version: "0.1.35"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: migration
   annotations:
@@ -626,7 +626,7 @@ spec:
         - name: registry-pull
       containers:
         - name: migrate
-          image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:12c478cd02bbdd95b4b4707b6cfc99d6860c9a852117572953a10eecc3ce46e1"
+          image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:1f9ca84b5005ffb3f430db2f8f780eb256eab697535c11d9cabdf3020dc23bc4"
           imagePullPolicy: IfNotPresent
           args:
             - migrate

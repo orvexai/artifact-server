@@ -1,8 +1,8 @@
 replicaCount: 2
 image:
   repository: repos.eu-central-1.myidp.cloud/artifact-server/artifact-server
-  digest: sha256:12c478cd02bbdd95b4b4707b6cfc99d6860c9a852117572953a10eecc3ce46e1
-  tag: "orvex-v0.1.16"
+  digest: sha256:1f9ca84b5005ffb3f430db2f8f780eb256eab697535c11d9cabdf3020dc23bc4
+  tag: "orvex-v0.1.35"
   pullPolicy: IfNotPresent
 imagePullSecrets:
   - name: registry-pull

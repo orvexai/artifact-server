@@ -4,7 +4,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/artifact-server-chart.XXXXXX")"
 trap 'rm -r "$tmp"' EXIT
 
-# Chart 0.1.18 declares <1.37.0 in Chart.yaml although its rendered manifests
+# Chart 0.1.35 declares <1.37.0 in Chart.yaml although its rendered manifests
 # use APIs accepted on Manchester 1.37.2. Relax only the temporary render copy;
 # the committed chart and source files remain unchanged.
 cp -R "$root/packaging/helm/artifact-server" "$tmp/chart"
