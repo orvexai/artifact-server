@@ -112,6 +112,30 @@ patches:
       - op: add
         path: /spec/suspend
         value: true
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env/0
+        value:
+          name: BUCKET_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: artifact-server-storage
+              key: BUCKET_HOST
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env/1
+        value:
+          name: BUCKET_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: artifact-server-storage
+              key: BUCKET_PORT
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env/2
+        value:
+          name: BUCKET_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: artifact-server-storage
+              key: BUCKET_NAME
   - target:
       kind: CronJob
       name: artifact-server-cleanup-staging
@@ -129,7 +153,7 @@ patches:
                   - name: cleanup-staging
                     env:
                       - name: ARTIFACT_SERVER_BOOTSTRAP_ADMIN_EMAIL
-                        $patch: replace
+                        value: null
                         valueFrom:
                           secretKeyRef:
                             name: artifact-server-runtime
@@ -151,7 +175,7 @@ patches:
                   - name: sync-directory
                     env:
                       - name: ARTIFACT_SERVER_BOOTSTRAP_ADMIN_EMAIL
-                        $patch: replace
+                        value: null
                         valueFrom:
                           secretKeyRef:
                             name: artifact-server-runtime

@@ -2,6 +2,7 @@
 """Validate the committed Kustomize renders for the MA-26 deployment."""
 from __future__ import annotations
 
+import re
 import sys
 from typing import Any
 
@@ -12,6 +13,10 @@ ALLOWED_KINDS = {
     "Job", "ObjectBucketClaim", "PodDisruptionBudget", "ScheduledBackup", "Service",
     "ServiceAccount",
 }
+# A Kubernetes $(NAME) reference; $$(NAME) is an escaped literal.
+REFERENCE = re.compile(r"(?<!\$)\$\(([A-Za-z_][A-Za-z0-9_]*)\)")
+ADMIN_EMAIL = "ARTIFACT_SERVER_BOOTSTRAP_ADMIN_EMAIL"
+ADMIN_EMAIL_SECRET = {"name": "artifact-server-runtime", "key": "bootstrap-admin-email"}
 FORBIDDEN_TEXT = ("my-idp-eu-central-1", "ObjectStorageClaim", "rook-ceph-block-xfs-120s", "recovery:")
 
 
@@ -42,7 +47,53 @@ def has_cnpg_template_label(obj: dict[str, Any]) -> bool:
     return False
 
 
+def containers_of(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    spec = doc.get("spec") or {}
+    if doc.get("kind") == "CronJob":
+        spec = (spec.get("jobTemplate") or {}).get("spec") or {}
+    pod = (spec.get("template") or {}).get("spec") or {}
+    return [*pod.get("initContainers", []), *pod.get("containers", [])]
+
+
+def refuse_broken_env(env: str, documents: list[dict[str, Any]]) -> None:
+    """Refuse, in every container, what the server would reject at start."""
+    config_maps = {d["metadata"]["name"]: set(d.get("data") or {}) for d in documents if d and d.get("kind") == "ConfigMap"}
+    for doc in documents:
+        if not doc:
+            continue
+        for container in containers_of(doc):
+            where = f"{env}: {doc['kind']} {doc['metadata']['name']} container {container.get('name')}"
+            defined: set[str] = set()
+            for source in container.get("envFrom", []):
+                defined |= config_maps.get((source.get("configMapRef") or {}).get("name"), set())
+            for entry in container.get("env", []):
+                for name in REFERENCE.findall(str(entry.get("value") or "")):
+                    if name not in defined:
+                        raise SystemExit(f"{where}: {entry['name']} refers to {name}, which is not defined before it")
+                defined.add(entry["name"])
+                if entry["name"] == ADMIN_EMAIL and env == "production" and (
+                    "value" in entry or entry.get("valueFrom", {}).get("secretKeyRef") != ADMIN_EMAIL_SECRET
+                ):
+                    raise SystemExit(f"{where}: bootstrap admin address must come from the carried runtime Secret")
+            for word in [*container.get("command", []), *container.get("args", [])]:
+                for name in REFERENCE.findall(str(word)):
+                    if name not in defined:
+                        raise SystemExit(f"{where}: command refers to {name}, which is not defined")
+
+
 def self_test() -> None:
+    def job(env_list: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        pod = {"containers": [{"name": "c", "env": env_list}]}
+        return [{"kind": "Job", "metadata": {"name": "j"}, "spec": {"template": {"spec": pod}}}]
+
+    refuse_broken_env("production", job([{"name": "A", "value": "x"}, {"name": "B", "value": "$(A)"}]))
+    for broken in ([{"name": "B", "value": "$(A)"}], [{"name": ADMIN_EMAIL, "value": ""}]):
+        try:
+            refuse_broken_env("production", job(broken))
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError(f"broken env was not refused: {broken}")
     safe = {"kind": "Deployment", "spec": {"template": {"metadata": {"labels": {"app": "safe"}}}}}
     unsafe = {"kind": "Deployment", "spec": {"template": {"metadata": {"labels": {"cnpg.io/cluster": "db"}}}}}
     cron = {"kind": "CronJob", "spec": {"jobTemplate": {"spec": {"template": {"metadata": {"labels": {"cnpg.io/podRole": "instance"}}}}}}}
@@ -83,6 +134,7 @@ def check(env: str, documents: list[dict[str, Any]]) -> None:
             raise SystemExit(f"{env}: {doc.get('kind')} {meta.get('name')} has namespace {meta.get('namespace')!r}, expected {namespace}")
     text = "\n".join(yaml.safe_dump(doc, sort_keys=False) for doc in documents if doc)
     refuse_invalid_production_values(env, documents)
+    refuse_broken_env(env, documents)
     for forbidden in FORBIDDEN_TEXT:
         if forbidden in text:
             raise SystemExit(f"{env}: forbidden old-cluster reference {forbidden!r}")

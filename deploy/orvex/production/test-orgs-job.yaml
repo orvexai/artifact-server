@@ -6,6 +6,13 @@
 # firstSlug, firstId, secondSlug and secondId (the identity server's
 # organisation ids). Without that ConfigMap the pod does not start.
 # Image, settings and volumes are copied in from the sync CronJob.
+#
+# If it fails part way, do not run it again as it is: org create cannot be
+# repeated (link and resume can). Take the Job out of resources in one reviewed
+# change and check it is gone (a Job template cannot change). Add it back in a
+# second one, giving each create step that already succeeded the same args as
+# that organisation's link step. Keep the container names: the replacements in
+# kustomization.yaml use them.
 apiVersion: batch/v1
 kind: Job
 metadata:
