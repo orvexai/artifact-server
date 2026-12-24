@@ -8,8 +8,8 @@ metadata:
     app.kubernetes.io/component: database
   annotations:
     argocd.argoproj.io/sync-wave: "3"
-# barman-cloud plug-in and daily base backup once the admin's ObjectStore orvex-backup
-# is live (orvex-apps PR G / MP-06) and app.yaml declares backups: {postgres: true}.
+# Log archiving and the daily base backup come from ../components/backup
+# (see kustomization.yaml).
 spec:
   instances: 3
   bootstrap:

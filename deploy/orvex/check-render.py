@@ -166,14 +166,9 @@ def check(env: str, documents: list[dict[str, Any]]) -> None:
     if env == "production":
         if spec.get("postgresql", {}).get("synchronous", {}).get("dataDurability") != "required":
             raise SystemExit("production: CNPG durability must be required")
-        backups = [d for d in documents if d and d.get("kind") == "ScheduledBackup"]
-        if len(backups) != 1 or backups[0].get("metadata", {}).get("name") != "artifact-server-db-daily":
-            raise SystemExit("production: expected the artifact-server daily backup component")
-        if backups[0].get("spec", {}).get("method") != "plugin" or backups[0].get("spec", {}).get("pluginConfiguration", {}).get("name") != "barman-cloud.cloudnative-pg.io":
-            raise SystemExit("production: daily backup must use the barman-cloud plug-in")
-        plugins = spec.get("plugins", [])
-        if len(plugins) != 1 or plugins[0].get("name") != "barman-cloud.cloudnative-pg.io" or not plugins[0].get("isWALArchiver"):
-            raise SystemExit("production: Cluster must enable the barman-cloud WAL archiver")
+        # The backup component is left out for now (see the production kustomization).
+        if any(d and d.get("kind") == "ScheduledBackup" for d in documents) or spec.get("plugins") or spec.get("backup"):
+            raise SystemExit("production: the backup component is left out for now; check-render.py changes with it")
         deployments = [d for d in documents if d and d.get("kind") == "Deployment" and d.get("metadata", {}).get("name") == "artifact-server"]
         if len(deployments) != 1:
             raise SystemExit("production: expected one artifact-server Deployment")

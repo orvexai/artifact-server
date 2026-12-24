@@ -131,6 +131,8 @@ The production configuration has no usable by-hand base backup until all four St
 
 If any prerequisite is false on Wednesday 25 November evening, Stage 1 does not start Thursday 26 November. The Captain takes the date change to QMK. No prerequisite is waived.
 
+**Since 24 December 2026 the backup component is left out** (see the production kustomization); the text below applies once it is back.
+
 The backup component is a prerequisite for the Stage-1 Backup. It is enabled in `deploy/orvex/production/kustomization.yaml` after orvex-apps MA-34 #17 merged. After the production database data is loaded on Manchester and all four prerequisites are confirmed, the component patches the Cluster and adds the daily `ScheduledBackup`:
 
 ```yaml
