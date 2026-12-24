@@ -87,7 +87,7 @@ spec:
   template:
     metadata:
       annotations:
-        artifactserver.com/configuration-checksum: "6805f21b1ec5e4bce973b73a0be6b887aaae030b7a9c6f0784390fe33fa36cfd"
+        artifactserver.com/configuration-checksum: "3754179def8ba298669bc0b478268977bc5e35071f5bf5e0b400487a9f4bbe52"
         artifactserver.com/secret-rollout-checksum: "unmanaged"
         artifactserver.com/rollout-revision: "initial"
       labels:
@@ -144,7 +144,9 @@ spec:
             - name: ARTIFACT_SERVER_ORIGIN
               value: "https://artifacts.orvex.ai"
             - name: ARTIFACT_SERVER_ORG_TENANCY
-              value: "off"
+              value: "on"
+            - name: ARTIFACT_SERVER_ORG_STAFF_GROUPS
+              value: "/Administrators,/Developers,/Platform Team,/Orvex AI Developers,/TenantWorkspaces/{slug}/{slug}-staff"
             - name: ARTIFACT_SERVER_OBJECT_STORAGE_PROVIDER
               value: "s3"
             - name: ARTIFACT_SERVER_POSTGRES_MAX_CONNECTIONS
@@ -181,8 +183,14 @@ spec:
               value: "https://auth.eu-central-1.myidp.cloud/realms/my-idp"
             - name: ARTIFACT_SERVER_OIDC_SERVICE_CLIENTS
               value: "houston-v2-backend,tenant-cli"
+            - name: ARTIFACT_SERVER_OIDC_PROVISIONER_CLIENTS
+              value: "tenant-cli"
+            - name: ARTIFACT_SERVER_OIDC_PROVISIONER_GROUP_PREFIXES
+              value: "/Guests/,/TenantWorkspaces/"
             - name: ARTIFACT_SERVER_OIDC_EMBED_BIND_CLIENTS
               value: "houston-v2-backend"
+            - name: ARTIFACT_SERVER_OIDC_GUEST_GROUP_PREFIXES
+              value: "/Guests/"
             - name: ARTIFACT_SERVER_OIDC_GROUPS_CLAIM
               value: "group_paths,groups"
             - name: ARTIFACT_SERVER_OIDC_GROUP_ROLE_SEED
@@ -332,7 +340,9 @@ spec:
                 - name: ARTIFACT_SERVER_ORIGIN
                   value: "https://artifacts.orvex.ai"
                 - name: ARTIFACT_SERVER_ORG_TENANCY
-                  value: "off"
+                  value: "on"
+                - name: ARTIFACT_SERVER_ORG_STAFF_GROUPS
+                  value: "/Administrators,/Developers,/Platform Team,/Orvex AI Developers,/TenantWorkspaces/{slug}/{slug}-staff"
                 - name: ARTIFACT_SERVER_OBJECT_STORAGE_PROVIDER
                   value: "s3"
                 - name: ARTIFACT_SERVER_POSTGRES_MAX_CONNECTIONS
@@ -369,8 +379,14 @@ spec:
                   value: "https://auth.eu-central-1.myidp.cloud/realms/my-idp"
                 - name: ARTIFACT_SERVER_OIDC_SERVICE_CLIENTS
                   value: "houston-v2-backend,tenant-cli"
+                - name: ARTIFACT_SERVER_OIDC_PROVISIONER_CLIENTS
+                  value: "tenant-cli"
+                - name: ARTIFACT_SERVER_OIDC_PROVISIONER_GROUP_PREFIXES
+                  value: "/Guests/,/TenantWorkspaces/"
                 - name: ARTIFACT_SERVER_OIDC_EMBED_BIND_CLIENTS
                   value: "houston-v2-backend"
+                - name: ARTIFACT_SERVER_OIDC_GUEST_GROUP_PREFIXES
+                  value: "/Guests/"
                 - name: ARTIFACT_SERVER_OIDC_GROUPS_CLAIM
                   value: "group_paths,groups"
                 - name: ARTIFACT_SERVER_OIDC_GROUP_ROLE_SEED
@@ -493,7 +509,9 @@ spec:
                 - name: ARTIFACT_SERVER_ORIGIN
                   value: "https://artifacts.orvex.ai"
                 - name: ARTIFACT_SERVER_ORG_TENANCY
-                  value: "off"
+                  value: "on"
+                - name: ARTIFACT_SERVER_ORG_STAFF_GROUPS
+                  value: "/Administrators,/Developers,/Platform Team,/Orvex AI Developers,/TenantWorkspaces/{slug}/{slug}-staff"
                 - name: ARTIFACT_SERVER_OBJECT_STORAGE_PROVIDER
                   value: "s3"
                 - name: ARTIFACT_SERVER_POSTGRES_MAX_CONNECTIONS
@@ -530,8 +548,14 @@ spec:
                   value: "https://auth.eu-central-1.myidp.cloud/realms/my-idp"
                 - name: ARTIFACT_SERVER_OIDC_SERVICE_CLIENTS
                   value: "houston-v2-backend,tenant-cli"
+                - name: ARTIFACT_SERVER_OIDC_PROVISIONER_CLIENTS
+                  value: "tenant-cli"
+                - name: ARTIFACT_SERVER_OIDC_PROVISIONER_GROUP_PREFIXES
+                  value: "/Guests/,/TenantWorkspaces/"
                 - name: ARTIFACT_SERVER_OIDC_EMBED_BIND_CLIENTS
                   value: "houston-v2-backend"
+                - name: ARTIFACT_SERVER_OIDC_GUEST_GROUP_PREFIXES
+                  value: "/Guests/"
                 - name: ARTIFACT_SERVER_OIDC_GROUPS_CLAIM
                   value: "group_paths,groups"
                 - name: ARTIFACT_SERVER_OIDC_GROUP_ROLE_SEED
