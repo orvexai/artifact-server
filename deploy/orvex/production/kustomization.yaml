@@ -107,6 +107,35 @@ patches:
       - op: add
         path: /metadata/annotations/argocd.argoproj.io~1sync-wave
         value: "6"
+      # Held: no organisation or member is copied from the identity server while
+      # this is true. Release it only by a reviewed change. See test-orgs-job.yaml.
+      - op: add
+        path: /spec/suspend
+        value: true
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env/0
+        value:
+          name: BUCKET_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: artifact-server-storage
+              key: BUCKET_HOST
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env/1
+        value:
+          name: BUCKET_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: artifact-server-storage
+              key: BUCKET_PORT
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env/2
+        value:
+          name: BUCKET_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: artifact-server-storage
+              key: BUCKET_NAME
   - target:
       kind: CronJob
       name: artifact-server-cleanup-staging
@@ -124,7 +153,7 @@ patches:
                   - name: cleanup-staging
                     env:
                       - name: ARTIFACT_SERVER_BOOTSTRAP_ADMIN_EMAIL
-                        $patch: replace
+                        value: null
                         valueFrom:
                           secretKeyRef:
                             name: artifact-server-runtime
@@ -146,7 +175,7 @@ patches:
                   - name: sync-directory
                     env:
                       - name: ARTIFACT_SERVER_BOOTSTRAP_ADMIN_EMAIL
-                        $patch: replace
+                        value: null
                         valueFrom:
                           secretKeyRef:
                             name: artifact-server-runtime
@@ -244,3 +273,162 @@ replacements:
           name: artifact-server-sync-directory
         fieldPaths:
           - spec.jobTemplate.spec.template.spec.containers.[name=sync-directory].env.[name=ARTIFACT_SERVER_OIDC_DIRECTORY_KEYCLOAK_URL].value
+  # test-orgs-job.yaml takes its image and settings from the held sync CronJob.
+  # It is not in resources, so these select nothing until it is added.
+  - source:
+      kind: CronJob
+      name: artifact-server-sync-directory
+      fieldPath: spec.jobTemplate.spec.template.spec.containers.[name=sync-directory].image
+    targets:
+      - select:
+          kind: Job
+          name: artifact-server-test-orgs
+        fieldPaths:
+          - spec.template.spec.initContainers.[name=create-first].image
+          - spec.template.spec.initContainers.[name=link-first].image
+          - spec.template.spec.initContainers.[name=sync-first].image
+          - spec.template.spec.initContainers.[name=create-second].image
+          - spec.template.spec.initContainers.[name=link-second].image
+          - spec.template.spec.containers.[name=sync-second].image
+        options:
+          create: true
+  - source:
+      kind: CronJob
+      name: artifact-server-sync-directory
+      fieldPath: spec.jobTemplate.spec.template.spec.containers.[name=sync-directory].env
+    targets:
+      - select:
+          kind: Job
+          name: artifact-server-test-orgs
+        fieldPaths:
+          - spec.template.spec.initContainers.[name=create-first].env
+          - spec.template.spec.initContainers.[name=link-first].env
+          - spec.template.spec.initContainers.[name=sync-first].env
+          - spec.template.spec.initContainers.[name=create-second].env
+          - spec.template.spec.initContainers.[name=link-second].env
+          - spec.template.spec.containers.[name=sync-second].env
+        options:
+          create: true
+  - source:
+      kind: CronJob
+      name: artifact-server-sync-directory
+      fieldPath: spec.jobTemplate.spec.template.spec.containers.[name=sync-directory].volumeMounts
+    targets:
+      - select:
+          kind: Job
+          name: artifact-server-test-orgs
+        fieldPaths:
+          - spec.template.spec.initContainers.[name=create-first].volumeMounts
+          - spec.template.spec.initContainers.[name=link-first].volumeMounts
+          - spec.template.spec.initContainers.[name=sync-first].volumeMounts
+          - spec.template.spec.initContainers.[name=create-second].volumeMounts
+          - spec.template.spec.initContainers.[name=link-second].volumeMounts
+          - spec.template.spec.containers.[name=sync-second].volumeMounts
+        options:
+          create: true
+  - source:
+      kind: CronJob
+      name: artifact-server-sync-directory
+      fieldPath: spec.jobTemplate.spec.template.spec.containers.[name=sync-directory].resources
+    targets:
+      - select:
+          kind: Job
+          name: artifact-server-test-orgs
+        fieldPaths:
+          - spec.template.spec.initContainers.[name=create-first].resources
+          - spec.template.spec.initContainers.[name=link-first].resources
+          - spec.template.spec.initContainers.[name=sync-first].resources
+          - spec.template.spec.initContainers.[name=create-second].resources
+          - spec.template.spec.initContainers.[name=link-second].resources
+          - spec.template.spec.containers.[name=sync-second].resources
+        options:
+          create: true
+  - source:
+      kind: CronJob
+      name: artifact-server-sync-directory
+      fieldPath: spec.jobTemplate.spec.template.spec.containers.[name=sync-directory].securityContext
+    targets:
+      - select:
+          kind: Job
+          name: artifact-server-test-orgs
+        fieldPaths:
+          - spec.template.spec.initContainers.[name=create-first].securityContext
+          - spec.template.spec.initContainers.[name=link-first].securityContext
+          - spec.template.spec.initContainers.[name=sync-first].securityContext
+          - spec.template.spec.initContainers.[name=create-second].securityContext
+          - spec.template.spec.initContainers.[name=link-second].securityContext
+          - spec.template.spec.containers.[name=sync-second].securityContext
+        options:
+          create: true
+  - source:
+      kind: CronJob
+      name: artifact-server-sync-directory
+      fieldPath: spec.jobTemplate.spec.template.spec.volumes
+    targets:
+      - select:
+          kind: Job
+          name: artifact-server-test-orgs
+        fieldPaths:
+          - spec.template.spec.volumes
+        options:
+          create: true
+  - source:
+      kind: CronJob
+      name: artifact-server-sync-directory
+      fieldPath: spec.jobTemplate.spec.template.spec.securityContext
+    targets:
+      - select:
+          kind: Job
+          name: artifact-server-test-orgs
+        fieldPaths:
+          - spec.template.spec.securityContext
+        options:
+          create: true
+  - source:
+      kind: CronJob
+      name: artifact-server-sync-directory
+      fieldPath: spec.jobTemplate.spec.template.spec.serviceAccountName
+    targets:
+      - select:
+          kind: Job
+          name: artifact-server-test-orgs
+        fieldPaths:
+          - spec.template.spec.serviceAccountName
+        options:
+          create: true
+  - source:
+      kind: CronJob
+      name: artifact-server-sync-directory
+      fieldPath: spec.jobTemplate.spec.template.spec.automountServiceAccountToken
+    targets:
+      - select:
+          kind: Job
+          name: artifact-server-test-orgs
+        fieldPaths:
+          - spec.template.spec.automountServiceAccountToken
+        options:
+          create: true
+  - source:
+      kind: CronJob
+      name: artifact-server-sync-directory
+      fieldPath: spec.jobTemplate.spec.template.spec.imagePullSecrets
+    targets:
+      - select:
+          kind: Job
+          name: artifact-server-test-orgs
+        fieldPaths:
+          - spec.template.spec.imagePullSecrets
+        options:
+          create: true
+  - source:
+      kind: CronJob
+      name: artifact-server-sync-directory
+      fieldPath: spec.jobTemplate.spec.template.spec.enableServiceLinks
+    targets:
+      - select:
+          kind: Job
+          name: artifact-server-test-orgs
+        fieldPaths:
+          - spec.template.spec.enableServiceLinks
+        options:
+          create: true

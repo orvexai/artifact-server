@@ -1,0 +1,67 @@
+# NOT applied: this file is not listed in kustomization.yaml.
+#
+# While the directory sync is held, this one-off Job brings in the two test
+# organisations only, one at a time. To run it, a reviewed change adds this file
+# to resources together with a ConfigMap artifact-server-test-orgs holding
+# firstSlug, firstId, secondSlug and secondId (the identity server's
+# organisation ids). Without that ConfigMap the pod does not start.
+# Image, settings and volumes are copied in from the sync CronJob.
+#
+# If it fails part way, do not run it again as it is: org create cannot be
+# repeated (link and resume can). Take the Job out of resources in one reviewed
+# change and check it is gone (a Job template cannot change). Add it back in a
+# second one, giving each create step that already succeeded the same args as
+# that organisation's link step. Keep the container names: the replacements in
+# kustomization.yaml use them.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: artifact-server-test-orgs
+  labels:
+    app.kubernetes.io/name: artifact-server
+    app.kubernetes.io/component: directory-sync
+  annotations:
+    argocd.argoproj.io/sync-wave: "8"
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: artifact-server
+        app.kubernetes.io/instance: artifact-server
+        app.kubernetes.io/component: directory-sync
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: create-first
+          args: ["org","create","$(firstSlug)","--name","Test organisation one"]
+          envFrom:
+            - configMapRef:
+                name: artifact-server-test-orgs
+        - name: link-first
+          args: ["org","link","$(firstSlug)","$(firstId)"]
+          envFrom:
+            - configMapRef:
+                name: artifact-server-test-orgs
+        - name: sync-first
+          args: ["org","resume","$(firstSlug)"]
+          envFrom:
+            - configMapRef:
+                name: artifact-server-test-orgs
+        - name: create-second
+          args: ["org","create","$(secondSlug)","--name","Test organisation two"]
+          envFrom:
+            - configMapRef:
+                name: artifact-server-test-orgs
+        - name: link-second
+          args: ["org","link","$(secondSlug)","$(secondId)"]
+          envFrom:
+            - configMapRef:
+                name: artifact-server-test-orgs
+      containers:
+        - name: sync-second
+          args: ["org","resume","$(secondSlug)"]
+          envFrom:
+            - configMapRef:
+                name: artifact-server-test-orgs

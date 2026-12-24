@@ -69,6 +69,46 @@ patches:
       - op: add
         path: /spec/suspend
         value: true
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env/0
+        value:
+          name: BUCKET_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: artifact-server-rehearsal-storage
+              key: BUCKET_HOST
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env/1
+        value:
+          name: BUCKET_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: artifact-server-rehearsal-storage
+              key: BUCKET_PORT
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env/2
+        value:
+          name: BUCKET_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: artifact-server-rehearsal-storage
+              key: BUCKET_NAME
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env/-
+        value:
+          name: ARTIFACT_SERVER_S3_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: artifact-server-rehearsal-storage
+              key: AWS_ACCESS_KEY_ID
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env/-
+        value:
+          name: ARTIFACT_SERVER_S3_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: artifact-server-rehearsal-storage
+              key: AWS_SECRET_ACCESS_KEY
   - target:
       kind: Job
       name: artifact-server-migrate

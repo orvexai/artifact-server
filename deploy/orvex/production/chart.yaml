@@ -5,10 +5,10 @@ kind: PodDisruptionBudget
 metadata:
   name: artifact-server
   labels:
-    helm.sh/chart: artifact-server-0.1.18
+    helm.sh/chart: artifact-server-0.1.35
     app.kubernetes.io/name: artifact-server
     app.kubernetes.io/instance: artifact-server
-    app.kubernetes.io/version: "0.1.18"
+    app.kubernetes.io/version: "0.1.35"
     app.kubernetes.io/managed-by: Helm
 spec:
   maxUnavailable: 1
@@ -26,10 +26,10 @@ kind: ServiceAccount
 metadata:
   name: artifact-server
   labels:
-    helm.sh/chart: artifact-server-0.1.18
+    helm.sh/chart: artifact-server-0.1.35
     app.kubernetes.io/name: artifact-server
     app.kubernetes.io/instance: artifact-server
-    app.kubernetes.io/version: "0.1.18"
+    app.kubernetes.io/version: "0.1.35"
     app.kubernetes.io/managed-by: Helm
 automountServiceAccountToken: false
 
@@ -40,10 +40,10 @@ kind: Service
 metadata:
   name: artifact-server
   labels:
-    helm.sh/chart: artifact-server-0.1.18
+    helm.sh/chart: artifact-server-0.1.35
     app.kubernetes.io/name: artifact-server
     app.kubernetes.io/instance: artifact-server
-    app.kubernetes.io/version: "0.1.18"
+    app.kubernetes.io/version: "0.1.35"
     app.kubernetes.io/managed-by: Helm
 spec:
   type: ClusterIP
@@ -64,10 +64,10 @@ kind: Deployment
 metadata:
   name: artifact-server
   labels:
-    helm.sh/chart: artifact-server-0.1.18
+    helm.sh/chart: artifact-server-0.1.35
     app.kubernetes.io/name: artifact-server
     app.kubernetes.io/instance: artifact-server
-    app.kubernetes.io/version: "0.1.18"
+    app.kubernetes.io/version: "0.1.35"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: server
 spec:
@@ -87,7 +87,7 @@ spec:
   template:
     metadata:
       annotations:
-        artifactserver.com/configuration-checksum: "6805f21b1ec5e4bce973b73a0be6b887aaae030b7a9c6f0784390fe33fa36cfd"
+        artifactserver.com/configuration-checksum: "3754179def8ba298669bc0b478268977bc5e35071f5bf5e0b400487a9f4bbe52"
         artifactserver.com/secret-rollout-checksum: "unmanaged"
         artifactserver.com/rollout-revision: "initial"
       labels:
@@ -120,7 +120,7 @@ spec:
               app.kubernetes.io/component: server
       containers:
         - name: artifact-server
-          image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:12c478cd02bbdd95b4b4707b6cfc99d6860c9a852117572953a10eecc3ce46e1"
+          image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:1f9ca84b5005ffb3f430db2f8f780eb256eab697535c11d9cabdf3020dc23bc4"
           imagePullPolicy: IfNotPresent
           args:
             - start-external-storage
@@ -144,7 +144,9 @@ spec:
             - name: ARTIFACT_SERVER_ORIGIN
               value: "https://artifacts.orvex.ai"
             - name: ARTIFACT_SERVER_ORG_TENANCY
-              value: "off"
+              value: "on"
+            - name: ARTIFACT_SERVER_ORG_STAFF_GROUPS
+              value: "/Administrators,/Developers,/Platform Team,/Orvex AI Developers,/TenantWorkspaces/{slug}/{slug}-staff"
             - name: ARTIFACT_SERVER_OBJECT_STORAGE_PROVIDER
               value: "s3"
             - name: ARTIFACT_SERVER_POSTGRES_MAX_CONNECTIONS
@@ -181,8 +183,14 @@ spec:
               value: "https://auth.eu-central-1.myidp.cloud/realms/my-idp"
             - name: ARTIFACT_SERVER_OIDC_SERVICE_CLIENTS
               value: "houston-v2-backend,tenant-cli"
+            - name: ARTIFACT_SERVER_OIDC_PROVISIONER_CLIENTS
+              value: "tenant-cli"
+            - name: ARTIFACT_SERVER_OIDC_PROVISIONER_GROUP_PREFIXES
+              value: "/Guests/,/TenantWorkspaces/"
             - name: ARTIFACT_SERVER_OIDC_EMBED_BIND_CLIENTS
               value: "houston-v2-backend"
+            - name: ARTIFACT_SERVER_OIDC_GUEST_GROUP_PREFIXES
+              value: "/Guests/"
             - name: ARTIFACT_SERVER_OIDC_GROUPS_CLAIM
               value: "group_paths,groups"
             - name: ARTIFACT_SERVER_OIDC_GROUP_ROLE_SEED
@@ -268,10 +276,10 @@ kind: CronJob
 metadata:
   name: artifact-server-cleanup-staging
   labels:
-    helm.sh/chart: artifact-server-0.1.18
+    helm.sh/chart: artifact-server-0.1.35
     app.kubernetes.io/name: artifact-server
     app.kubernetes.io/instance: artifact-server
-    app.kubernetes.io/version: "0.1.18"
+    app.kubernetes.io/version: "0.1.35"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: cleanup
 spec:
@@ -306,7 +314,7 @@ spec:
             - name: registry-pull
           containers:
             - name: cleanup-staging
-              image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:12c478cd02bbdd95b4b4707b6cfc99d6860c9a852117572953a10eecc3ce46e1"
+              image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:1f9ca84b5005ffb3f430db2f8f780eb256eab697535c11d9cabdf3020dc23bc4"
               imagePullPolicy: IfNotPresent
               args:
                 - maintenance
@@ -332,7 +340,9 @@ spec:
                 - name: ARTIFACT_SERVER_ORIGIN
                   value: "https://artifacts.orvex.ai"
                 - name: ARTIFACT_SERVER_ORG_TENANCY
-                  value: "off"
+                  value: "on"
+                - name: ARTIFACT_SERVER_ORG_STAFF_GROUPS
+                  value: "/Administrators,/Developers,/Platform Team,/Orvex AI Developers,/TenantWorkspaces/{slug}/{slug}-staff"
                 - name: ARTIFACT_SERVER_OBJECT_STORAGE_PROVIDER
                   value: "s3"
                 - name: ARTIFACT_SERVER_POSTGRES_MAX_CONNECTIONS
@@ -369,8 +379,14 @@ spec:
                   value: "https://auth.eu-central-1.myidp.cloud/realms/my-idp"
                 - name: ARTIFACT_SERVER_OIDC_SERVICE_CLIENTS
                   value: "houston-v2-backend,tenant-cli"
+                - name: ARTIFACT_SERVER_OIDC_PROVISIONER_CLIENTS
+                  value: "tenant-cli"
+                - name: ARTIFACT_SERVER_OIDC_PROVISIONER_GROUP_PREFIXES
+                  value: "/Guests/,/TenantWorkspaces/"
                 - name: ARTIFACT_SERVER_OIDC_EMBED_BIND_CLIENTS
                   value: "houston-v2-backend"
+                - name: ARTIFACT_SERVER_OIDC_GUEST_GROUP_PREFIXES
+                  value: "/Guests/"
                 - name: ARTIFACT_SERVER_OIDC_GROUPS_CLAIM
                   value: "group_paths,groups"
                 - name: ARTIFACT_SERVER_OIDC_GROUP_ROLE_SEED
@@ -431,10 +447,10 @@ kind: CronJob
 metadata:
   name: artifact-server-sync-directory
   labels:
-    helm.sh/chart: artifact-server-0.1.18
+    helm.sh/chart: artifact-server-0.1.35
     app.kubernetes.io/name: artifact-server
     app.kubernetes.io/instance: artifact-server
-    app.kubernetes.io/version: "0.1.18"
+    app.kubernetes.io/version: "0.1.35"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: directory-sync
 spec:
@@ -469,7 +485,7 @@ spec:
             - name: registry-pull
           containers:
             - name: sync-directory
-              image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:12c478cd02bbdd95b4b4707b6cfc99d6860c9a852117572953a10eecc3ce46e1"
+              image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:1f9ca84b5005ffb3f430db2f8f780eb256eab697535c11d9cabdf3020dc23bc4"
               imagePullPolicy: IfNotPresent
               args:
                 - maintenance
@@ -493,7 +509,9 @@ spec:
                 - name: ARTIFACT_SERVER_ORIGIN
                   value: "https://artifacts.orvex.ai"
                 - name: ARTIFACT_SERVER_ORG_TENANCY
-                  value: "off"
+                  value: "on"
+                - name: ARTIFACT_SERVER_ORG_STAFF_GROUPS
+                  value: "/Administrators,/Developers,/Platform Team,/Orvex AI Developers,/TenantWorkspaces/{slug}/{slug}-staff"
                 - name: ARTIFACT_SERVER_OBJECT_STORAGE_PROVIDER
                   value: "s3"
                 - name: ARTIFACT_SERVER_POSTGRES_MAX_CONNECTIONS
@@ -530,8 +548,14 @@ spec:
                   value: "https://auth.eu-central-1.myidp.cloud/realms/my-idp"
                 - name: ARTIFACT_SERVER_OIDC_SERVICE_CLIENTS
                   value: "houston-v2-backend,tenant-cli"
+                - name: ARTIFACT_SERVER_OIDC_PROVISIONER_CLIENTS
+                  value: "tenant-cli"
+                - name: ARTIFACT_SERVER_OIDC_PROVISIONER_GROUP_PREFIXES
+                  value: "/Guests/,/TenantWorkspaces/"
                 - name: ARTIFACT_SERVER_OIDC_EMBED_BIND_CLIENTS
                   value: "houston-v2-backend"
+                - name: ARTIFACT_SERVER_OIDC_GUEST_GROUP_PREFIXES
+                  value: "/Guests/"
                 - name: ARTIFACT_SERVER_OIDC_GROUPS_CLAIM
                   value: "group_paths,groups"
                 - name: ARTIFACT_SERVER_OIDC_GROUP_ROLE_SEED
@@ -591,10 +615,10 @@ kind: Job
 metadata:
   name: artifact-server-migrate
   labels:
-    helm.sh/chart: artifact-server-0.1.18
+    helm.sh/chart: artifact-server-0.1.35
     app.kubernetes.io/name: artifact-server
     app.kubernetes.io/instance: artifact-server
-    app.kubernetes.io/version: "0.1.18"
+    app.kubernetes.io/version: "0.1.35"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: migration
   annotations:
@@ -626,7 +650,7 @@ spec:
         - name: registry-pull
       containers:
         - name: migrate
-          image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:12c478cd02bbdd95b4b4707b6cfc99d6860c9a852117572953a10eecc3ce46e1"
+          image: "repos.eu-central-1.myidp.cloud/artifact-server/artifact-server@sha256:1f9ca84b5005ffb3f430db2f8f780eb256eab697535c11d9cabdf3020dc23bc4"
           imagePullPolicy: IfNotPresent
           args:
             - migrate

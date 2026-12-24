@@ -1,8 +1,8 @@
 replicaCount: 2
 image:
   repository: repos.eu-central-1.myidp.cloud/artifact-server/artifact-server
-  digest: sha256:12c478cd02bbdd95b4b4707b6cfc99d6860c9a852117572953a10eecc3ce46e1
-  tag: "orvex-v0.1.16"
+  digest: sha256:1f9ca84b5005ffb3f430db2f8f780eb256eab697535c11d9cabdf3020dc23bc4
+  tag: "orvex-v0.1.35"
   pullPolicy: IfNotPresent
 imagePullSecrets:
   - name: registry-pull
@@ -13,6 +13,15 @@ configuration:
   contentDomain: houstonartifacts.com
   postgresConnectionBudget: 23
   postgresPoolSize: 10
+  # Access settings carried from the old cluster (orvexai/my-idp platform/apps/artifact-server/values.yaml).
+  # Per-organisation workspaces at /o/<slug>/, with these groups shown as staff in every organisation.
+  organizationTenancy: "on"
+  organizationStaffGroups:
+    - /Administrators
+    - /Developers
+    - /Platform Team
+    - /Orvex AI Developers
+    - /TenantWorkspaces/{slug}/{slug}-staff
   s3:
     bucket: "$(BUCKET_NAME)"
     region: us-east-1
@@ -35,6 +44,15 @@ identity:
     - tenant-cli
   oidcEmbedBindClients:
     - houston-v2-backend
+  # The tenant CLI creates and shares each tenant's project over MCP, only under these group prefixes.
+  oidcProvisionerClients:
+    - tenant-cli
+  oidcProvisionerGroupPrefixes:
+    - /Guests/
+    - /TenantWorkspaces/
+  # Every group strictly under /Guests/ gets the Guest role when first mirrored.
+  oidcGuestGroupPrefixes:
+    - /Guests/
   oidcGroupsClaim: group_paths,groups
   oidcGroupRoleSeed:
     - Administrators=owner
